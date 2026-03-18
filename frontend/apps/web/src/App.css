@@ -230,17 +230,30 @@
   line-height: 1.6;
 }
 
-.note-workspace__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
 .note-workspace__hero,
-.note-workspace__toolbar,
 .note-sheet {
   width: 100%;
   margin: 0 auto;
+}
+
+.note-workspace__heading {
+  display: grid;
+  gap: 0.14rem;
+}
+
+.note-workspace__summary,
+.section-card__summary,
+.cards-screen__stats,
+.cards-screen__microstats,
+.review-shell__hero-side {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.note-workspace__summary {
+  justify-content: flex-end;
+  align-items: center;
 }
 
 .card-item,
@@ -355,16 +368,7 @@
   gap: 0.36rem;
 }
 
-.section-card__stats,
-.cards-screen__stats,
-.cards-screen__microstats,
-.review-shell__hero-side {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.section-card__stats span,
+.summary-pill,
 .cards-screen__stats span,
 .cards-screen__microstats span,
 .review-shell__meta {
@@ -377,6 +381,19 @@
   color: var(--ink-600);
   font-size: 0.7rem;
   font-weight: 700;
+}
+
+.summary-pill--compact {
+  padding-inline: 0.42rem;
+}
+
+.section-card__summary {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.section-card__summary-action {
+  padding-inline: 0.66rem;
 }
 
 .status-badge {

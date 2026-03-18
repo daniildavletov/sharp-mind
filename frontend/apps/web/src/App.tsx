@@ -38,7 +38,7 @@ const sectionToneLabels = {
 
 const cardStatusLabels = {
     current: 'Актуальна',
-    stale: 'Нужно проверить',
+    stale: 'К повторению',
     proposal: 'Есть предложение',
 } as const
 
@@ -59,7 +59,7 @@ const createTargetPlaceholders = {
 
 const cardsFilterItems: Array<{ id: CardFilter; label: string }> = [
     { id: 'all', label: 'Все' },
-    { id: 'stale', label: 'Нужно проверить' },
+    { id: 'stale', label: 'К повторению' },
     { id: 'proposal', label: 'Предложения' },
     { id: 'current', label: 'Актуальные' },
 ]
@@ -89,6 +89,25 @@ function getCardStats(cards: Card[]) {
         stale: cards.filter((card) => card.status === 'stale').length,
         proposal: cards.filter((card) => card.status === 'proposal').length,
     }
+}
+
+function getCardsLabel(count: number): string {
+    const mod100 = count % 100
+    const mod10 = count % 10
+
+    if (mod100 >= 11 && mod100 <= 14) {
+        return `${count} карточек`
+    }
+
+    if (mod10 === 1) {
+        return `${count} карточка`
+    }
+
+    if (mod10 >= 2 && mod10 <= 4) {
+        return `${count} карточки`
+    }
+
+    return `${count} карточек`
 }
 
 function renderSectionRichContent(section: Section) {
@@ -190,7 +209,6 @@ function App({ initialState }: AppProps) {
     const [draftSectionSummary, setDraftSectionSummary] = useState('')
 
     const activeNote = getActiveNote(state)
-    const activeSection = activeNote.sections.find((section) => section.id === state.activeSectionId)
     const visibleCards = getVisibleCards(state)
     const visibleCardStats = getCardStats(visibleCards)
     const noteCardStats = getCardStats(activeNote.cards)
@@ -411,7 +429,7 @@ function App({ initialState }: AppProps) {
                     <div className="cards-screen__hero-side">
                         <div className="cards-screen__stats">
                             <span>Всего: {noteCardStats.total}</span>
-                            <span>Нужно проверить: {noteCardStats.stale}</span>
+                            <span>К повторению: {noteCardStats.stale}</span>
                             <span>Предложения: {noteCardStats.proposal}</span>
                         </div>
                         <button
@@ -486,7 +504,7 @@ function App({ initialState }: AppProps) {
                         <div className="cards-screen__microstats">
                             <span>Видно: {visibleCardStats.total}</span>
                             <span>Актуальные: {visibleCardStats.current}</span>
-                            <span>Нужно проверить: {visibleCardStats.stale}</span>
+                            <span>К повторению: {visibleCardStats.stale}</span>
                         </div>
                     </div>
 
@@ -731,27 +749,26 @@ function App({ initialState }: AppProps) {
 
             <section className="note-workspace">
                 <header className="note-workspace__hero">
-                    <div>
+                    <div className="note-workspace__heading">
                         <p className="eyebrow">Заметка</p>
                         <h2 className="note-workspace__title">{activeNote.title}</h2>
                     </div>
+                    <div className="note-workspace__summary">
+                        <button
+                            className="ghost-button ghost-button--small"
+                            onClick={() => {
+                                setState((current) =>
+                                    selectCardsSection(current, 'all-sections'),
+                                )
+                            }}
+                            type="button"
+                        >
+                            Открыть карточки
+                        </button>
+                        <span className="summary-pill">{getCardsLabel(noteCardStats.total)}</span>
+                        <span className="summary-pill">{noteCardStats.stale} к повторению</span>
+                    </div>
                 </header>
-
-                <div className="note-workspace__toolbar">
-                    <button
-                        className="ghost-button"
-                        onClick={() => {
-                            if (!activeSection) {
-                                return
-                            }
-
-                            setState((current) => openCardsForSection(current, activeSection.id))
-                        }}
-                        type="button"
-                    >
-                        Открыть карточки
-                    </button>
-                </div>
 
                 <article className="note-sheet">
                     {activeNote.sections.map((section) => {
@@ -834,10 +851,26 @@ function App({ initialState }: AppProps) {
                                                 </button>
                                             ) : null}
                                         </div>
-                                        <div className="section-card__stats">
-                                            <span>{sectionStats.total} карточек</span>
-                                            <span>{sectionStats.stale} на проверке</span>
-                                            <span>{sectionStats.proposal} предложений</span>
+                                        <div className="section-card__summary">
+                                            <button
+                                                className="ghost-button ghost-button--small section-card__summary-action"
+                                                onClick={(event) => {
+                                                    stopPropagation(event)
+                                                    setState((current) =>
+                                                        openCardsForSection(current, section.id),
+                                                    )
+                                                }}
+                                                onKeyDown={stopKeyPropagation}
+                                                type="button"
+                                            >
+                                                Открыть
+                                            </button>
+                                            <span className="summary-pill summary-pill--compact">
+                                                {getCardsLabel(sectionStats.total)}
+                                            </span>
+                                            <span className="summary-pill summary-pill--compact">
+                                                {sectionStats.stale} к повторению
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -898,19 +931,7 @@ function App({ initialState }: AppProps) {
                                                 Редактировать
                                             </button>
                                         )}
-                                    <button
-                                        className="ghost-button ghost-button--small"
-                                        onClick={(event) => {
-                                            stopPropagation(event)
-                                            setState((current) =>
-                                                openCardsForSection(current, section.id),
-                                            )
-                                        }}
-                                        type="button"
-                                    >
-                                        Открыть карточки
-                                    </button>
-                                </div>
+                                    </div>
                                 ) : null}
                             </section>
                         )
