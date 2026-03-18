@@ -1,8 +1,10 @@
 export type SectionTone = 'default' | 'changed' | 'proposal'
 export type CardStatus = 'current' | 'stale' | 'proposal'
 export type ProposalDecision = 'accepted' | 'rejected' | null
-export type CardFilter = 'all' | 'active-section' | 'stale' | 'proposal'
-export type AppMode = 'workspace' | 'review'
+export type CardFilter = 'all' | 'current' | 'stale' | 'proposal'
+export type AppMode = 'note' | 'cards' | 'review'
+export type CardsSectionId = string | 'all-sections'
+export type ReviewScore = 'hard' | 'normal' | 'easy'
 
 export interface BulletGroup {
     label: string
@@ -30,40 +32,53 @@ export interface Card {
     proposalDecision: ProposalDecision
 }
 
+export interface Folder {
+    id: string
+    name: string
+}
+
 export interface Note {
     id: string
     title: string
-    folder: string
+    folderId: string
     sections: Section[]
     cards: Card[]
 }
 
 export interface AppState {
+    folders: Folder[]
     notes: Note[]
     activeNoteId: string
     activeSectionId: string
+    expandedFolderId: string
+    cardsSectionId: CardsSectionId
     cardFilter: CardFilter
     mode: AppMode
     reviewIndex: number
+    reviewCardIds: string[]
+    reviewAnswerVisible: boolean
+    reviewScore: ReviewScore | null
 }
 
-export interface CardGroup {
-    section: Section
-    cards: Card[]
-}
+const demoFolders: Folder[] = [
+    { id: 'model-execution', name: 'Модель выполнения' },
+    { id: 'context-runtime', name: 'Контекст и среда' },
+    { id: 'reliability', name: 'Надежность и отмена' },
+    { id: 'data-streams', name: 'Потоки данных' },
+]
 
 const demoNotes: Note[] = [
     {
         id: 'async-await-basics',
         title: 'База async/await',
-        folder: 'Асинхронность в C#',
+        folderId: 'model-execution',
         sections: [
             {
                 id: 'await-basics',
                 eyebrow: 'Секция 1',
                 title: 'Что на самом деле делает await',
                 summary:
-                    'await не делает код параллельным автоматически. Он разделяет метод на части и возвращает управление до завершения операции.',
+                    'await не делает код параллельным автоматически. Он делит метод на части и возвращает управление до завершения ожидаемой операции.',
                 tone: 'default',
             },
             {
@@ -97,7 +112,7 @@ const demoNotes: Note[] = [
     {
         id: 'task-vs-thread-threadpool',
         title: 'Task, Thread и ThreadPool',
-        folder: 'Асинхронность в C#',
+        folderId: 'model-execution',
         sections: [
             {
                 id: 'thread-vs-task',
@@ -114,7 +129,7 @@ const demoNotes: Note[] = [
                 eyebrow: 'Секция 2',
                 title: 'I/O-bound и CPU-bound',
                 summary:
-                    'Для проектирования карточек полезно разделять природу ожидания и природу вычисления. Это помогает не смешивать сети, файлы и реальную загрузку CPU.',
+                    'Для проектирования карточек полезно разделять природу ожидания и природу вычисления. Это помогает не смешивать сеть, файлы и реальную загрузку CPU.',
                 bulletGroups: [
                     {
                         label: 'I/O-bound',
@@ -138,7 +153,7 @@ const demoNotes: Note[] = [
                 eyebrow: 'Секция 3',
                 title: 'Типичные ошибки и ловушки',
                 summary:
-                    'Именно здесь stale-механика особенно полезна: формулировки карточек быстро устаревают, если в заметке меняется объяснение практических ошибок.',
+                    'Именно здесь механизм устаревания особенно полезен: формулировки карточек быстро устаревают, если в заметке меняется объяснение практических ошибок.',
                 orderedItems: [
                     'Использование async void вне обработчиков событий.',
                     'Блокировка через .Result или .Wait().',
@@ -208,7 +223,7 @@ var orders = await fetchOrdersTask;`,
     {
         id: 'configure-await-sync-context',
         title: 'ConfigureAwait и SynchronizationContext',
-        folder: 'Асинхронность в C#',
+        folderId: 'context-runtime',
         sections: [
             {
                 id: 'configure-await-core',
@@ -232,7 +247,7 @@ var orders = await fetchOrdersTask;`,
                 id: 'configure-await-card',
                 sectionId: 'configure-await-core',
                 title: 'Где уместен ConfigureAwait(false)',
-                body: 'Там, где продолжению не нужен исходный UI или request-контекст.',
+                body: 'Там, где продолжению не нужен исходный UI- или request-контекст.',
                 status: 'current',
                 proposalDecision: null,
             },
@@ -241,7 +256,7 @@ var orders = await fetchOrdersTask;`,
     {
         id: 'cancellation-token-timeouts',
         title: 'CancellationToken и таймауты',
-        folder: 'Асинхронность в C#',
+        folderId: 'reliability',
         sections: [
             {
                 id: 'propagate-token',
@@ -274,7 +289,7 @@ var orders = await fetchOrdersTask;`,
     {
         id: 'async-streams-iasyncenumerable',
         title: 'Async Streams и IAsyncEnumerable',
-        folder: 'Асинхронность в C#',
+        folderId: 'data-streams',
         sections: [
             {
                 id: 'await-foreach',
@@ -306,21 +321,71 @@ var orders = await fetchOrdersTask;`,
     },
 ]
 
+function findNoteById(notes: Note[], noteId: string): Note | undefined {
+    return notes.find((note) => note.id === noteId)
+}
+
+function findSection(note: Note, sectionId: string): Section | undefined {
+    return note.sections.find((section) => section.id === sectionId)
+}
+
+function findSectionNote(notes: Note[], sectionId: string): Note | undefined {
+    return notes.find((note) => note.sections.some((section) => section.id === sectionId))
+}
+
+function findFolderById(folders: Folder[], folderId: string): Folder | undefined {
+    return folders.find((folder) => folder.id === folderId)
+}
+
+function slugify(value: string): string {
+    return value
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '')
+        .replace(/-+/g, '-')
+}
+
+function createUniqueId(existingIds: Set<string>, value: string, fallback: string): string {
+    const base = slugify(value) || fallback
+    let candidate = base
+    let suffix = 2
+
+    while (existingIds.has(candidate)) {
+        candidate = `${base}-${suffix}`
+        suffix += 1
+    }
+
+    return candidate
+}
+
 export function createInitialAppState(): AppState {
     const activeNote = demoNotes[1]!
+    const activeSectionId = activeNote.sections[0]!.id
 
     return {
+        folders: demoFolders,
         notes: demoNotes,
         activeNoteId: activeNote.id,
-        activeSectionId: activeNote.sections[0]!.id,
+        activeSectionId,
+        expandedFolderId: activeNote.folderId,
+        cardsSectionId: activeSectionId,
         cardFilter: 'all',
-        mode: 'workspace',
+        mode: 'note',
         reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
     }
 }
 
 export function getActiveNote(state: AppState): Note {
-    return state.notes.find((note) => note.id === state.activeNoteId) ?? state.notes[0]!
+    return findNoteById(state.notes, state.activeNoteId) ?? state.notes[0]!
+}
+
+export function getNotesInFolder(state: AppState, folderId: string): Note[] {
+    return state.notes.filter((note) => note.folderId === folderId)
 }
 
 export function getCardById(state: AppState, cardId: string): Card {
@@ -335,27 +400,298 @@ export function getCardById(state: AppState, cardId: string): Card {
     throw new Error(`Card not found: ${cardId}`)
 }
 
-export function selectNote(state: AppState, noteId: string): AppState {
-    const note = state.notes.find((item) => item.id === noteId)
+export function getVisibleCards(state: AppState): Card[] {
+    const note = getActiveNote(state)
 
-    if (!note) {
+    return note.cards.filter((card) => {
+        if (state.cardsSectionId !== 'all-sections' && card.sectionId !== state.cardsSectionId) {
+            return false
+        }
+
+        switch (state.cardFilter) {
+            case 'current':
+                return card.status === 'current'
+            case 'stale':
+                return card.status === 'stale'
+            case 'proposal':
+                return card.status === 'proposal'
+            case 'all':
+            default:
+                return true
+        }
+    })
+}
+
+export function selectFolder(state: AppState, folderId: string): AppState {
+    if (!findFolderById(state.folders, folderId)) {
         return state
     }
 
     return {
         ...state,
-        activeNoteId: note.id,
-        activeSectionId: note.sections[0]?.id ?? '',
+        expandedFolderId: folderId,
+    }
+}
+
+export function createFolder(state: AppState, name: string): AppState {
+    const trimmedName = name.trim()
+
+    if (!trimmedName) {
+        return state
+    }
+
+    const folderId = createUniqueId(
+        new Set(state.folders.map((folder) => folder.id)),
+        trimmedName,
+        'folder',
+    )
+
+    return {
+        ...state,
+        folders: [...state.folders, { id: folderId, name: trimmedName }],
+        expandedFolderId: folderId,
+    }
+}
+
+export function createNote(state: AppState, title: string): AppState {
+    const targetFolderId = state.expandedFolderId || state.folders[0]?.id
+
+    if (!targetFolderId || !findFolderById(state.folders, targetFolderId)) {
+        return state
+    }
+
+    const noteTitle = title.trim() || 'Новая заметка'
+    const noteId = createUniqueId(new Set(state.notes.map((note) => note.id)), noteTitle, 'note')
+    const sectionId = `${noteId}-section`
+    const newNote: Note = {
+        id: noteId,
+        title: noteTitle,
+        folderId: targetFolderId,
+        sections: [
+            {
+                id: sectionId,
+                eyebrow: '',
+                title: 'Новый фрагмент',
+                summary: 'Добавьте материал, чтобы превратить заметку в карточки.',
+                tone: 'default',
+            },
+        ],
+        cards: [],
+    }
+
+    return {
+        ...state,
+        notes: [...state.notes, newNote],
+        activeNoteId: noteId,
+        activeSectionId: sectionId,
+        expandedFolderId: targetFolderId,
+        cardsSectionId: sectionId,
         cardFilter: 'all',
-        mode: 'workspace',
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function createSection(state: AppState): AppState {
+    const activeNote = getActiveNote(state)
+    const existingSectionIds = new Set(
+        state.notes.flatMap((note) => note.sections.map((section) => section.id)),
+    )
+    const sectionId = createUniqueId(
+        existingSectionIds,
+        `${activeNote.id}-section`,
+        'section',
+    )
+    const newSection: Section = {
+        id: sectionId,
+        eyebrow: '',
+        title: null,
+        summary: 'Добавьте новый фрагмент заметки, чтобы затем открыть карточки по этой секции.',
+        tone: 'default',
+    }
+
+    return {
+        ...state,
+        notes: state.notes.map((note) =>
+            note.id === activeNote.id
+                ? { ...note, sections: [...note.sections, newSection] }
+                : note,
+        ),
+        activeSectionId: sectionId,
+        cardsSectionId: sectionId,
+        cardFilter: 'all',
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function updateSection(
+    state: AppState,
+    sectionId: string,
+    updates: { title: string; summary: string },
+): AppState {
+    const activeNote = getActiveNote(state)
+
+    if (!findSection(activeNote, sectionId)) {
+        return state
+    }
+
+    const nextTitle = updates.title.trim()
+
+    return {
+        ...state,
+        notes: state.notes.map((note) => {
+            if (note.id !== activeNote.id) {
+                return note
+            }
+
+            return {
+                ...note,
+                sections: note.sections.map((section) =>
+                    section.id === sectionId
+                        ? {
+                              ...section,
+                              title: nextTitle ? nextTitle : null,
+                              summary: updates.summary.trim(),
+                          }
+                        : section,
+                ),
+            }
+        }),
+    }
+}
+
+export function deleteSection(state: AppState, sectionId: string): AppState {
+    const activeNote = getActiveNote(state)
+    const sectionIndex = activeNote.sections.findIndex((section) => section.id === sectionId)
+
+    if (sectionIndex === -1) {
+        return state
+    }
+
+    const remainingSections = activeNote.sections.filter((section) => section.id !== sectionId)
+    const nextActiveSection =
+        remainingSections[sectionIndex] ?? remainingSections[sectionIndex - 1] ?? null
+    const nextActiveSectionId = nextActiveSection?.id ?? ''
+
+    return {
+        ...state,
+        notes: state.notes.map((note) => {
+            if (note.id !== activeNote.id) {
+                return note
+            }
+
+            return {
+                ...note,
+                sections: remainingSections,
+                cards: note.cards.filter((card) => card.sectionId !== sectionId),
+            }
+        }),
+        activeSectionId: nextActiveSectionId,
+        cardsSectionId: nextActiveSectionId || 'all-sections',
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function selectNote(state: AppState, noteId: string): AppState {
+    const note = findNoteById(state.notes, noteId)
+
+    if (!note) {
+        return state
+    }
+
+    const firstSectionId = note.sections[0]?.id ?? ''
+
+    return {
+        ...state,
+        activeNoteId: note.id,
+        activeSectionId: firstSectionId,
+        expandedFolderId: note.folderId,
+        cardsSectionId: firstSectionId || 'all-sections',
+        cardFilter: 'all',
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
     }
 }
 
 export function selectSection(state: AppState, sectionId: string): AppState {
+    const note = getActiveNote(state)
+
+    if (!findSection(note, sectionId)) {
+        return state
+    }
+
     return {
         ...state,
         activeSectionId: sectionId,
-        cardFilter: 'active-section',
+        mode: 'note',
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function openCardsForSection(state: AppState, sectionId: string): AppState {
+    const note = getActiveNote(state)
+
+    if (!findSection(note, sectionId)) {
+        return state
+    }
+
+    return {
+        ...state,
+        activeSectionId: sectionId,
+        cardsSectionId: sectionId,
+        cardFilter: 'all',
+        mode: 'cards',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function backToNoteFromCards(state: AppState): AppState {
+    return {
+        ...state,
+        activeSectionId:
+            state.cardsSectionId === 'all-sections' ? state.activeSectionId : state.cardsSectionId,
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function selectCardsSection(state: AppState, sectionId: CardsSectionId): AppState {
+    const note = getActiveNote(state)
+
+    if (sectionId !== 'all-sections' && !findSection(note, sectionId)) {
+        return state
+    }
+
+    return {
+        ...state,
+        cardsSectionId: sectionId,
+        activeSectionId: sectionId === 'all-sections' ? state.activeSectionId : sectionId,
+        mode: 'cards',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
     }
 }
 
@@ -370,7 +706,6 @@ export function markSectionChanged(state: AppState, sectionId: string): AppState
     return {
         ...state,
         activeSectionId: sectionId,
-        cardFilter: 'active-section',
         notes: state.notes.map((note) => {
             if (note.id !== state.activeNoteId) {
                 return note
@@ -412,62 +747,47 @@ export function setProposalDecision(
     }
 }
 
-export function getVisibleCardGroups(state: AppState): CardGroup[] {
-    const note = getActiveNote(state)
-    const sectionIds =
-        state.cardFilter === 'active-section'
-            ? new Set([state.activeSectionId])
-            : new Set(note.sections.map((section) => section.id))
-
-    return note.sections
-        .filter((section) => sectionIds.has(section.id))
-        .map((section) => ({
-            section,
-            cards: note.cards.filter((card) => {
-                if (card.sectionId !== section.id) {
-                    return false
-                }
-
-                switch (state.cardFilter) {
-                    case 'stale':
-                        return card.status === 'stale'
-                    case 'proposal':
-                        return card.status === 'proposal'
-                    case 'active-section':
-                    case 'all':
-                    default:
-                        return true
-                }
-            }),
-        }))
-        .filter((group) => group.cards.length > 0)
-}
-
 export function enterReview(state: AppState): AppState {
     return {
         ...state,
         mode: 'review',
         reviewIndex: 0,
+        reviewCardIds: getVisibleCards(state).map((card) => card.id),
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
+export function revealReviewAnswer(state: AppState): AppState {
+    return {
+        ...state,
+        mode: 'review',
+        reviewAnswerVisible: true,
+        reviewScore: null,
     }
 }
 
 export function getCurrentReviewCard(state: AppState): Card | null {
-    const note = getActiveNote(state)
+    const cardId = state.reviewCardIds[state.reviewIndex]
 
-    return note.cards[state.reviewIndex] ?? null
+    if (!cardId) {
+        return null
+    }
+
+    return getCardById(state, cardId)
 }
 
 export function nextReviewCard(state: AppState): AppState {
-    const note = getActiveNote(state)
-
-    if (note.cards.length === 0) {
+    if (state.reviewCardIds.length === 0) {
         return state
     }
 
     return {
         ...state,
         mode: 'review',
-        reviewIndex: Math.min(state.reviewIndex + 1, note.cards.length - 1),
+        reviewIndex: Math.min(state.reviewIndex + 1, state.reviewCardIds.length - 1),
+        reviewAnswerVisible: false,
+        reviewScore: null,
     }
 }
 
@@ -477,14 +797,34 @@ export function openSourceFromReview(state: AppState): AppState {
     if (!currentCard) {
         return {
             ...state,
-            mode: 'workspace',
+            mode: 'note',
+            reviewAnswerVisible: false,
+            reviewScore: null,
+        }
+    }
+
+    const sourceNote = findSectionNote(state.notes, currentCard.sectionId)
+
+    if (!sourceNote) {
+        return {
+            ...state,
+            mode: 'note',
+            reviewAnswerVisible: false,
+            reviewScore: null,
         }
     }
 
     return {
         ...state,
-        mode: 'workspace',
+        activeNoteId: sourceNote.id,
         activeSectionId: currentCard.sectionId,
-        cardFilter: 'active-section',
+        expandedFolderId: sourceNote.folderId,
+        cardsSectionId: currentCard.sectionId,
+        cardFilter: 'all',
+        mode: 'note',
+        reviewIndex: 0,
+        reviewCardIds: [],
+        reviewAnswerVisible: false,
+        reviewScore: null,
     }
 }

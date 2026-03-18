@@ -1,24 +1,78 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from './App'
+import {
+    createInitialAppState,
+    enterReview,
+    openCardsForSection,
+    revealReviewAnswer,
+} from './app-state'
 
 describe('App', () => {
-    it('renders the Russian concept layout for async notes and cards', () => {
+    it('renders the note screen as a single note sheet with folder tree navigation', () => {
         const markup = renderToStaticMarkup(<App />)
 
-        expect(markup).toContain('Библиотека')
-        expect(markup).toContain('Карточки')
-        expect(markup).toContain('Перейти в review')
-        expect(markup).toContain('Task vs Thread vs ThreadPool')
+        expect(markup).toContain('note-sheet')
+        expect(markup).toContain('note-sheet__section')
+        expect(markup).toContain('note-sheet__add')
+        expect(markup).toContain('Добавить секцию')
+        expect(markup).toContain('Создать')
+        expect(markup).toContain('Редактировать')
+        expect(markup).toContain('Удалить секцию')
+        expect(markup).toContain('Модель выполнения')
+        expect(markup).toContain('Контекст и среда')
+        expect(markup).toContain('Надежность и отмена')
+        expect(markup).toContain('Task, Thread и ThreadPool')
+        expect(markup).toContain('Без названия')
+        expect(markup).toContain('Открыть карточки')
+        expect(markup).not.toContain('Новая заметка')
+        expect(markup).not.toContain('Активная секция')
+        expect(markup).not.toContain('Секция 2')
+        expect(markup).not.toContain('Секция без заголовка')
+        expect(markup).not.toContain('Открыть карточки активной секции')
+        expect(markup).not.toContain('Выделить секцию')
+        expect(markup).not.toContain('Экран секций сфокусирован только на заметке')
+        expect(markup).not.toContain('К секциям')
+        expect(markup).not.toContain('Все секции')
     })
 
-    it('renders mixed note content and cards grouped by sections', () => {
-        const markup = renderToStaticMarkup(<App />)
+    it('renders a dedicated cards screen for the selected section', () => {
+        const state = openCardsForSection(createInitialAppState(), 'io-vs-cpu')
+        const markup = renderToStaticMarkup(<App initialState={state} />)
 
+        expect(markup).toContain('К секциям')
+        expect(markup).toContain('Карточки заметки')
         expect(markup).toContain('I/O-bound и CPU-bound')
-        expect(markup).toContain('await Task.WhenAll(fetchUsersTask, fetchOrdersTask);')
-        expect(markup).toContain('Карточки по секциям')
-        expect(markup).toContain('Источник: Где заканчивается поток и начинается задача')
+        expect(markup).toContain('Все секции')
         expect(markup).toContain('Нужно проверить')
+        expect(markup).toContain('Предложения')
+        expect(markup).not.toContain('Вход из секции:')
+        expect(markup).not.toContain('0 stale')
+        expect(markup).not.toContain('1 proposal')
+    })
+
+    it('shows a dedicated reveal step before review scoring', () => {
+        const reviewState = enterReview(openCardsForSection(createInitialAppState(), 'io-vs-cpu'))
+        const initialMarkup = renderToStaticMarkup(<App initialState={reviewState} />)
+        const revealedMarkup = renderToStaticMarkup(
+            <App initialState={revealReviewAnswer(reviewState)} />,
+        )
+
+        expect(initialMarkup).toContain('Режим повторения')
+        expect(initialMarkup).toContain('Показать ответ')
+        expect(initialMarkup).not.toContain('Сложно')
+        expect(initialMarkup).not.toContain('Нормально')
+        expect(initialMarkup).not.toContain('Легко')
+        expect(initialMarkup).not.toContain(
+            'Внешний ресурс медленный, а процессор в основном ждет завершения операции.',
+        )
+        expect(revealedMarkup).toContain('Ответ')
+        expect(revealedMarkup).not.toContain('Показать ответ')
+        expect(revealedMarkup).toContain('Сложно')
+        expect(revealedMarkup).toContain('Нормально')
+        expect(revealedMarkup).toContain('Легко')
+        expect(revealedMarkup).toContain(
+            'Внешний ресурс медленный, а процессор в основном ждет завершения операции.',
+        )
     })
 })

@@ -1,9 +1,18 @@
+@import url("https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&family=Manrope:wght@400;500;600;700;800&display=swap");
+
 :root {
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  --font-sans: "Manrope", "Segoe UI", sans-serif;
+  --font-display: "Literata", "Georgia", serif;
+  --ink-900: #1f1913;
+  --ink-700: #4c4338;
+  --ink-600: #625646;
+  --ink-500: #8a7b68;
+
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
-  color: #0f172a;
-  background-color: #f8fafc;
+  color: var(--ink-900);
+  background-color: #f8f5ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -20,10 +29,16 @@ html {
 
 body {
   margin: 0;
+  min-width: 320px;
+  background: #f8f5ef;
 }
 
 button,
 input,
 textarea {
   font: inherit;
+}
+
+button {
+  color: inherit;
 }
