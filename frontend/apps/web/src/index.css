@@ -19,9 +19,9 @@
   --latte-surface2: #acb0be;
   --latte-surface1: #bcc0cc;
   --latte-surface0: #ccd0da;
-  --latte-base: #eff1f5;
-  --latte-mantle: #e6e9ef;
-  --latte-crust: #dce0e8;
+  --latte-base: #ffffff;
+  --latte-mantle: #f8f9fc;
+  --latte-crust: #eef1f8;
 
   --ink-900: var(--latte-text);
   --ink-800: var(--latte-subtext1);
@@ -31,12 +31,12 @@
 
   --surface-base: var(--latte-base);
   --surface-muted: var(--latte-mantle);
-  --surface-panel: rgba(230, 233, 239, 0.82);
-  --surface-elevated: rgba(239, 241, 245, 0.9);
-  --surface-elevated-strong: rgba(248, 249, 252, 0.96);
-  --surface-ghost: rgba(204, 208, 218, 0.34);
-  --surface-badge: rgba(248, 249, 252, 0.88);
-  --surface-input: rgba(248, 249, 252, 0.98);
+  --surface-panel: #fafbff;
+  --surface-elevated: #ffffff;
+  --surface-elevated-strong: #ffffff;
+  --surface-ghost: rgba(204, 208, 218, 0.24);
+  --surface-badge: rgba(255, 255, 255, 0.94);
+  --surface-input: rgba(255, 255, 255, 0.98);
   --surface-code: #313244;
   --surface-code-fg: #cdd6f4;
 
