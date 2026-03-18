@@ -291,8 +291,7 @@
 }
 
 .note-sheet__section--active {
-  background:
-    linear-gradient(180deg, rgba(248, 246, 255, 0.98) 0%, rgba(243, 241, 252, 0.94) 100%);
+  background: rgba(136, 57, 239, 0.035);
   box-shadow:
     inset 3px 0 0 var(--accent);
 }
