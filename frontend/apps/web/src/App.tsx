@@ -260,6 +260,11 @@ function App({ initialState }: AppProps) {
         setDraftSectionSummary(section.summary)
     }
 
+    const startEditingSection = (section: Section) => {
+        setState((current) => selectSection(current, section.id))
+        beginEditingSection(section)
+    }
+
     const saveSectionDraft = (sectionId: string) => {
         setState((current) =>
             updateSection(current, sectionId, {
@@ -819,18 +824,56 @@ function App({ initialState }: AppProps) {
 
                                     <div className="section-card__meta">
                                         <div className="section-card__meta-top">
-                                            <span className="status-badge status-badge--neutral">
-                                                {sectionToneLabels[section.tone]}
-                                            </span>
-                                            {isActive ? (
+                                            <div
+                                                className={`section-card__icon-actions ${
+                                                    isActive ? 'section-card__icon-actions--visible' : ''
+                                                }`}
+                                            >
+                                                <button
+                                                    aria-label="Редактировать секцию"
+                                                    className={`icon-button icon-button--edit ${
+                                                        isEditing ? 'icon-button--selected' : ''
+                                                    }`}
+                                                    onClick={(event) => {
+                                                        stopPropagation(event)
+                                                        startEditingSection(section)
+                                                    }}
+                                                    onKeyDown={stopKeyPropagation}
+                                                    tabIndex={isActive ? 0 : -1}
+                                                    type="button"
+                                                >
+                                                    <svg
+                                                        aria-hidden="true"
+                                                        fill="none"
+                                                        height="16"
+                                                        viewBox="0 0 24 24"
+                                                        width="16"
+                                                    >
+                                                        <path
+                                                            d="M4 20h4l9.5-9.5a1.5 1.5 0 0 0 0-2.12l-1.88-1.88a1.5 1.5 0 0 0-2.12 0L4 16v4Z"
+                                                            stroke="currentColor"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            strokeWidth="1.8"
+                                                        />
+                                                        <path
+                                                            d="m12.5 7.5 4 4"
+                                                            stroke="currentColor"
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            strokeWidth="1.8"
+                                                        />
+                                                    </svg>
+                                                </button>
                                                 <button
                                                     aria-label="Удалить секцию"
-                                                    className="icon-button"
+                                                    className="icon-button icon-button--danger"
                                                     onClick={(event) => {
                                                         stopPropagation(event)
                                                         removeSection(section.id)
                                                     }}
                                                     onKeyDown={stopKeyPropagation}
+                                                    tabIndex={isActive ? 0 : -1}
                                                     type="button"
                                                 >
                                                     <svg
@@ -849,7 +892,10 @@ function App({ initialState }: AppProps) {
                                                         />
                                                     </svg>
                                                 </button>
-                                            ) : null}
+                                            </div>
+                                            <span className="status-badge status-badge--neutral">
+                                                {sectionToneLabels[section.tone]}
+                                            </span>
                                         </div>
                                         <div className="section-card__summary">
                                             <button
@@ -919,18 +965,7 @@ function App({ initialState }: AppProps) {
                                                     Отмена
                                                 </button>
                                             </>
-                                        ) : (
-                                            <button
-                                                className="ghost-button ghost-button--small"
-                                                onClick={(event) => {
-                                                    stopPropagation(event)
-                                                    beginEditingSection(section)
-                                                }}
-                                                type="button"
-                                            >
-                                                Редактировать
-                                            </button>
-                                        )}
+                                        ) : null}
                                     </div>
                                 ) : null}
                             </section>

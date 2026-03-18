@@ -366,6 +366,22 @@
   gap: 0.36rem;
 }
 
+.section-card__icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.note-sheet__section:hover .section-card__icon-actions,
+.note-sheet__section:focus-within .section-card__icon-actions,
+.section-card__icon-actions--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .summary-pill,
 .cards-screen__stats span,
 .cards-screen__microstats span,
@@ -437,14 +453,22 @@
     transform 140ms ease;
 }
 
-.icon-button:hover {
+.icon-button--edit:hover,
+.icon-button--edit:focus-visible,
+.icon-button--selected {
+  background: var(--accent-softer);
+  color: var(--accent);
+}
+
+.icon-button--danger:hover,
+.icon-button--danger:focus-visible {
   background: var(--danger-soft);
   color: var(--danger-fg);
   transform: translateY(-1px);
 }
 
 .icon-button:focus-visible {
-  outline: 2px solid rgba(230, 69, 83, 0.28);
+  outline: 2px solid var(--accent-focus);
   outline-offset: 2px;
 }
 

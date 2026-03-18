@@ -9,21 +9,21 @@ import {
 } from './app-state'
 
 describe('App', () => {
-    it('renders the note screen as a single note sheet with folder tree navigation', () => {
+    it('renders the note screen as a single note sheet with compact section actions', () => {
         const markup = renderToStaticMarkup(<App />)
 
         expect(markup).toContain('note-sheet')
         expect(markup).toContain('note-workspace__summary')
         expect(markup).toContain('section-card__summary')
-        expect(markup).toContain('note-sheet__section')
-        expect(markup).toContain('note-sheet__add')
+        expect(markup).toContain('section-card__icon-actions')
+        expect(markup).toMatch(
+            /section-card__meta-top"><div class="section-card__icon-actions[^"]*(?: [^"]*)*">[\s\S]*?<\/div><span class="status-badge/,
+        )
         expect(markup).toContain('Добавить секцию')
         expect(markup).toContain('Создать')
-        expect(markup).toContain('Редактировать')
+        expect(markup).toContain('Редактировать секцию')
         expect(markup).toContain('Удалить секцию')
         expect(markup).toContain('Модель выполнения')
-        expect(markup).toContain('Контекст и среда')
-        expect(markup).toContain('Надежность и отмена')
         expect(markup).toContain('Task, Thread и ThreadPool')
         expect(markup).toContain('Без названия')
         expect(markup).toContain('Открыть карточки')
@@ -41,6 +41,7 @@ describe('App', () => {
             'Экран секций сфокусирован только на заметке. Карточки открываются как отдельный режим по клику из секции.',
         )
         expect(markup).not.toContain('на проверке')
+        expect(markup).not.toContain('>Редактировать</button>')
         expect(markup).not.toContain('К секциям')
         expect(markup).not.toContain('Все секции')
     })
