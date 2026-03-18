@@ -362,15 +362,14 @@ function createUniqueId(existingIds: Set<string>, value: string, fallback: strin
 
 export function createInitialAppState(): AppState {
     const activeNote = demoNotes[1]!
-    const activeSectionId = activeNote.sections[0]!.id
 
     return {
         folders: demoFolders,
         notes: demoNotes,
         activeNoteId: activeNote.id,
-        activeSectionId,
+        activeSectionId: '',
         expandedFolderId: activeNote.folderId,
-        cardsSectionId: activeSectionId,
+        cardsSectionId: 'all-sections',
         cardFilter: 'all',
         mode: 'note',
         reviewIndex: 0,
@@ -576,9 +575,8 @@ export function deleteSection(state: AppState, sectionId: string): AppState {
     }
 
     const remainingSections = activeNote.sections.filter((section) => section.id !== sectionId)
-    const nextActiveSection =
-        remainingSections[sectionIndex] ?? remainingSections[sectionIndex - 1] ?? null
-    const nextActiveSectionId = nextActiveSection?.id ?? ''
+    const nextActiveSectionId = state.activeSectionId === sectionId ? '' : state.activeSectionId
+    const nextCardsSectionId = state.cardsSectionId === sectionId ? 'all-sections' : state.cardsSectionId
 
     return {
         ...state,
@@ -594,7 +592,7 @@ export function deleteSection(state: AppState, sectionId: string): AppState {
             }
         }),
         activeSectionId: nextActiveSectionId,
-        cardsSectionId: nextActiveSectionId || 'all-sections',
+        cardsSectionId: nextCardsSectionId,
         mode: 'note',
         reviewIndex: 0,
         reviewCardIds: [],
@@ -609,15 +607,12 @@ export function selectNote(state: AppState, noteId: string): AppState {
     if (!note) {
         return state
     }
-
-    const firstSectionId = note.sections[0]?.id ?? ''
-
     return {
         ...state,
         activeNoteId: note.id,
-        activeSectionId: firstSectionId,
+        activeSectionId: '',
         expandedFolderId: note.folderId,
-        cardsSectionId: firstSectionId || 'all-sections',
+        cardsSectionId: 'all-sections',
         cardFilter: 'all',
         mode: 'note',
         reviewIndex: 0,

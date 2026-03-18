@@ -145,15 +145,6 @@ function renderSectionRichContent(section: Section) {
     )
 }
 
-function handleSectionKeyDown(event: KeyboardEvent<HTMLElement>, onSelect: () => void) {
-    if (event.key !== 'Enter' && event.key !== ' ') {
-        return
-    }
-
-    event.preventDefault()
-    onSelect()
-}
-
 function handleComposerKeyDown(
     event: KeyboardEvent<HTMLInputElement>,
     onSubmit: () => void,
@@ -780,13 +771,6 @@ function App({ initialState }: AppProps) {
                         const sectionStats = getSectionCardStats(activeNote, section.id)
                         const isActive = section.id === state.activeSectionId
                         const isEditing = section.id === editingSectionId
-                        const selectCurrentSection = () => {
-                            if (!isActive) {
-                                stopEditing()
-                            }
-
-                            setState((current) => selectSection(current, section.id))
-                        }
 
                         return (
                             <section
@@ -794,12 +778,6 @@ function App({ initialState }: AppProps) {
                                     isActive ? 'note-sheet__section--active' : ''
                                 }`}
                                 key={section.id}
-                                onClick={selectCurrentSection}
-                                onKeyDown={(event) => {
-                                    handleSectionKeyDown(event, selectCurrentSection)
-                                }}
-                                role="button"
-                                tabIndex={0}
                             >
                                 <div className="section-card__header">
                                     <div className="section-card__copy">
@@ -839,7 +817,6 @@ function App({ initialState }: AppProps) {
                                                         startEditingSection(section)
                                                     }}
                                                     onKeyDown={stopKeyPropagation}
-                                                    tabIndex={isActive ? 0 : -1}
                                                     type="button"
                                                 >
                                                     <svg
@@ -873,7 +850,6 @@ function App({ initialState }: AppProps) {
                                                         removeSection(section.id)
                                                     }}
                                                     onKeyDown={stopKeyPropagation}
-                                                    tabIndex={isActive ? 0 : -1}
                                                     type="button"
                                                 >
                                                     <svg

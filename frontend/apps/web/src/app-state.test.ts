@@ -26,7 +26,15 @@ import {
 } from './app-state'
 
 describe('app-state', () => {
-    it('selects a note and resets the active section to the first section of that note', () => {
+    it('starts on the note screen without an active section highlight', () => {
+        const state = createInitialAppState()
+
+        expect(state.mode).toBe('note')
+        expect(state.activeSectionId).toBe('')
+        expect(state.cardsSectionId).toBe('all-sections')
+    })
+
+    it('selects a note without auto-activating a section', () => {
         const state = createInitialAppState()
 
         const nextState = selectNote(state, 'cancellation-token-timeouts')
@@ -34,7 +42,8 @@ describe('app-state', () => {
 
         expect(activeNote.id).toBe('cancellation-token-timeouts')
         expect(nextState.expandedFolderId).toBe('reliability')
-        expect(nextState.activeSectionId).toBe(activeNote.sections[0]?.id)
+        expect(nextState.activeSectionId).toBe('')
+        expect(nextState.cardsSectionId).toBe('all-sections')
         expect(nextState.mode).toBe('note')
     })
 
@@ -105,15 +114,15 @@ describe('app-state', () => {
         )
     })
 
-    it('deletes a section and moves selection to the next section when possible', () => {
+    it('deletes a section without auto-activating a neighbor', () => {
         const state = createInitialAppState()
 
         const nextState = deleteSection(state, 'thread-vs-task')
         const activeNote = getActiveNote(nextState)
 
         expect(activeNote.sections.map((section) => section.id)).not.toContain('thread-vs-task')
-        expect(nextState.activeSectionId).toBe('io-vs-cpu')
-        expect(nextState.cardsSectionId).toBe('io-vs-cpu')
+        expect(nextState.activeSectionId).toBe('')
+        expect(nextState.cardsSectionId).toBe('all-sections')
     })
 
     it('opens cards screen for the selected section', () => {

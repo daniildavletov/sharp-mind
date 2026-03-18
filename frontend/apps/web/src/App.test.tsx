@@ -13,9 +13,12 @@ describe('App', () => {
         const markup = renderToStaticMarkup(<App />)
 
         expect(markup).toContain('note-sheet')
+        expect(markup).not.toContain('note-sheet__section--active')
         expect(markup).toContain('note-workspace__summary')
         expect(markup).toContain('section-card__summary')
         expect(markup).toContain('section-card__icon-actions')
+        expect(markup).not.toContain('role="button"')
+        expect(markup).not.toContain('tabindex="0"')
         expect(markup).toMatch(
             /section-card__meta-top"><div class="section-card__icon-actions[^"]*(?: [^"]*)*">[\s\S]*?<\/div><span class="status-badge/,
         )
