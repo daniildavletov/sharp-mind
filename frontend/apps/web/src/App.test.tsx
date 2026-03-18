@@ -9,18 +9,26 @@ import {
 } from './app-state'
 
 describe('App', () => {
-    it('renders the note screen as a single note sheet with compact section actions', () => {
+    it('renders the note screen with compact card chips for notes and sections', () => {
         const markup = renderToStaticMarkup(<App />)
 
         expect(markup).toContain('note-sheet')
         expect(markup).not.toContain('note-sheet__section--active')
-        expect(markup).toContain('note-workspace__summary')
-        expect(markup).toContain('section-card__summary')
+        expect(markup).toContain('card-chip card-chip--note')
+        expect(markup).toContain('card-chip card-chip--section')
+        expect(markup).toContain('card-chip__tooltip')
         expect(markup).toContain('section-card__icon-actions')
         expect(markup).not.toContain('role="button"')
         expect(markup).not.toContain('tabindex="0"')
-        expect(markup).toMatch(
-            /section-card__meta-top"><div class="section-card__icon-actions[^"]*(?: [^"]*)*">[\s\S]*?<\/div><span class="status-badge/,
+        const firstSectionMeta = markup.match(
+            /section-card__meta-top">([\s\S]*?)<\/div><\/div><\/div><p class="section-card__body">/,
+        )?.[1]
+        expect(firstSectionMeta).toBeTruthy()
+        expect(firstSectionMeta!.indexOf('section-card__icon-actions')).toBeGreaterThan(-1)
+        expect(firstSectionMeta!.indexOf('card-chip card-chip--section')).toBeGreaterThan(-1)
+        expect(firstSectionMeta!.indexOf('status-badge')).toBeGreaterThan(-1)
+        expect(firstSectionMeta!.indexOf('card-chip card-chip--section')).toBeLessThan(
+            firstSectionMeta!.indexOf('status-badge'),
         )
         expect(markup).toContain('Добавить секцию')
         expect(markup).toContain('Создать')
@@ -29,11 +37,11 @@ describe('App', () => {
         expect(markup).toContain('Модель выполнения')
         expect(markup).toContain('Task, Thread и ThreadPool')
         expect(markup).toContain('Без названия')
-        expect(markup).toContain('Открыть карточки')
-        expect(markup).toContain('5 карточек')
-        expect(markup).toContain('2 к повторению')
-        expect(markup).toContain('0 к повторению')
-        expect(markup).toMatch(/>Открыть<\/button>/)
+        expect(markup).toContain('aria-label="Открыть карточки: 2 к повторению, 5 всего"')
+        expect(markup).toContain('aria-label="Открыть карточки: 0 к повторению, 2 всего"')
+        expect(markup).toContain('card-chip__value card-chip__value--stale">2<')
+        expect(markup).toContain('card-chip__value">5<')
+        expect(markup).toContain('card-chip__divider">/<')
         expect(markup).not.toContain('Новая заметка')
         expect(markup).not.toContain('Активная секция')
         expect(markup).not.toContain('Секция 2')
@@ -45,6 +53,9 @@ describe('App', () => {
         )
         expect(markup).not.toContain('на проверке')
         expect(markup).not.toContain('>Редактировать</button>')
+        expect(markup).not.toContain('>Открыть карточки</button>')
+        expect(markup).not.toContain('>Открыть</button>')
+        expect(markup).not.toContain('summary-pill')
         expect(markup).not.toContain('К секциям')
         expect(markup).not.toContain('Все секции')
     })

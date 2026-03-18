@@ -64,6 +64,13 @@ const cardsFilterItems: Array<{ id: CardFilter; label: string }> = [
     { id: 'current', label: 'Актуальные' },
 ]
 
+interface CardChipProps {
+    stale: number
+    total: number
+    tone: 'note' | 'section'
+    onClick: (event: MouseEvent<HTMLButtonElement>) => void
+}
+
 function getSectionTitle(section: Section | undefined): string {
     if (!section) {
         return 'Без названия'
@@ -91,23 +98,49 @@ function getCardStats(cards: Card[]) {
     }
 }
 
-function getCardsLabel(count: number): string {
-    const mod100 = count % 100
-    const mod10 = count % 10
+function getCardChipLabel(stale: number, total: number): string {
+    return `Открыть карточки: ${stale} к повторению, ${total} всего`
+}
 
-    if (mod100 >= 11 && mod100 <= 14) {
-        return `${count} карточек`
-    }
+function getCardChipTooltip(stale: number, total: number): string {
+    return `К повторению: ${stale} / Всего: ${total}`
+}
 
-    if (mod10 === 1) {
-        return `${count} карточка`
-    }
-
-    if (mod10 >= 2 && mod10 <= 4) {
-        return `${count} карточки`
-    }
-
-    return `${count} карточек`
+function CardChip({ stale, total, tone, onClick }: CardChipProps) {
+    return (
+        <button
+            aria-label={getCardChipLabel(stale, total)}
+            className={`card-chip card-chip--${tone}`}
+            onClick={onClick}
+            title={getCardChipTooltip(stale, total)}
+            type="button"
+        >
+            <span className="card-chip__tooltip">{getCardChipTooltip(stale, total)}</span>
+            <span aria-hidden="true" className="card-chip__icon">
+                <svg fill="none" height="14" viewBox="0 0 24 24" width="14">
+                    <path
+                        d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v11A2.5 2.5 0 0 1 16.5 20h-9A2.5 2.5 0 0 1 5 17.5v-11Z"
+                        stroke="currentColor"
+                        strokeLinejoin="round"
+                        strokeWidth="1.7"
+                    />
+                    <path
+                        d="M8 9h8M8 12h8M8 15h5"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeWidth="1.7"
+                    />
+                </svg>
+            </span>
+            <span className={`card-chip__value ${stale > 0 ? 'card-chip__value--stale' : ''}`}>
+                {stale}
+            </span>
+            <span aria-hidden="true" className="card-chip__divider">
+                /
+            </span>
+            <span className="card-chip__value">{total}</span>
+        </button>
+    )
 }
 
 function renderSectionRichContent(section: Section) {
@@ -750,19 +783,16 @@ function App({ initialState }: AppProps) {
                         <h2 className="note-workspace__title">{activeNote.title}</h2>
                     </div>
                     <div className="note-workspace__summary">
-                        <button
-                            className="ghost-button ghost-button--small"
+                        <CardChip
                             onClick={() => {
                                 setState((current) =>
                                     selectCardsSection(current, 'all-sections'),
                                 )
                             }}
-                            type="button"
-                        >
-                            Открыть карточки
-                        </button>
-                        <span className="summary-pill">{getCardsLabel(noteCardStats.total)}</span>
-                        <span className="summary-pill">{noteCardStats.stale} к повторению</span>
+                            stale={noteCardStats.stale}
+                            tone="note"
+                            total={noteCardStats.total}
+                        />
                     </div>
                 </header>
 
@@ -869,29 +899,19 @@ function App({ initialState }: AppProps) {
                                                     </svg>
                                                 </button>
                                             </div>
-                                            <span className="status-badge status-badge--neutral">
-                                                {sectionToneLabels[section.tone]}
-                                            </span>
-                                        </div>
-                                        <div className="section-card__summary">
-                                            <button
-                                                className="ghost-button ghost-button--small section-card__summary-action"
+                                            <CardChip
                                                 onClick={(event) => {
                                                     stopPropagation(event)
                                                     setState((current) =>
                                                         openCardsForSection(current, section.id),
                                                     )
                                                 }}
-                                                onKeyDown={stopKeyPropagation}
-                                                type="button"
-                                            >
-                                                Открыть
-                                            </button>
-                                            <span className="summary-pill summary-pill--compact">
-                                                {getCardsLabel(sectionStats.total)}
-                                            </span>
-                                            <span className="summary-pill summary-pill--compact">
-                                                {sectionStats.stale} к повторению
+                                                stale={sectionStats.stale}
+                                                tone="section"
+                                                total={sectionStats.total}
+                                            />
+                                            <span className="status-badge status-badge--neutral">
+                                                {sectionToneLabels[section.tone]}
                                             </span>
                                         </div>
                                     </div>
