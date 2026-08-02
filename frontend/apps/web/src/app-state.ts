@@ -638,6 +638,16 @@ export function selectSection(state: AppState, sectionId: string): AppState {
     }
 }
 
+export function clearActiveSection(state: AppState): AppState {
+    return {
+        ...state,
+        activeSectionId: '',
+        mode: 'note',
+        reviewAnswerVisible: false,
+        reviewScore: null,
+    }
+}
+
 export function openCardsForSection(state: AppState, sectionId: string): AppState {
     const note = getActiveNote(state)
 

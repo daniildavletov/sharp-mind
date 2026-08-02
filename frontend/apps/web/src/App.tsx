@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
 import {
     backToNoteFromCards,
+    clearActiveSection,
     createFolder,
     createInitialAppState,
     createNote,
@@ -273,6 +274,7 @@ function App({ initialState }: AppProps) {
     }
 
     const stopEditing = () => {
+        setState((current) => clearActiveSection(current))
         setEditingSectionId(null)
         setDraftSectionTitle('')
         setDraftSectionSummary('')
@@ -304,6 +306,30 @@ function App({ initialState }: AppProps) {
         if (editingSectionId === sectionId) {
             stopEditing()
         }
+    }
+
+    const handleNoteWorkspaceClick = (event: MouseEvent<HTMLElement>) => {
+        if (editingSectionId) {
+            return
+        }
+
+        const target = event.target
+
+        if (!(target instanceof Element)) {
+            return
+        }
+
+        if (
+            target.closest('.note-sheet__section') ||
+            target.closest('.note-sheet__add') ||
+            target.closest('.card-chip')
+        ) {
+            return
+        }
+
+        setState((current) =>
+            current.activeSectionId ? clearActiveSection(current) : current,
+        )
     }
 
     if (state.mode === 'review') {
@@ -776,7 +802,7 @@ function App({ initialState }: AppProps) {
                 </nav>
             </aside>
 
-            <section className="note-workspace">
+            <section className="note-workspace" onClick={handleNoteWorkspaceClick}>
                 <header className="note-workspace__hero">
                     <div className="note-workspace__heading">
                         <p className="eyebrow">Заметка</p>

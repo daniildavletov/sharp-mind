@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     backToNoteFromCards,
+    clearActiveSection,
     createFolder,
     createNote,
     createSection,
@@ -234,5 +235,16 @@ describe('app-state', () => {
 
         expect(nextState.mode).toBe('note')
         expect(nextState.activeSectionId).toBe('code-example')
+    })
+
+    it('clears the active section highlight without changing the current note context', () => {
+        const state = selectSection(createInitialAppState(), 'pitfalls')
+
+        const nextState = clearActiveSection(state)
+
+        expect(nextState.activeSectionId).toBe('')
+        expect(nextState.activeNoteId).toBe(state.activeNoteId)
+        expect(nextState.cardsSectionId).toBe(state.cardsSectionId)
+        expect(nextState.mode).toBe('note')
     })
 })
