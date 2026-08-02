@@ -1,5 +1,8 @@
 .idea/
 .worktrees/
+.playwright-cli/
+.playwright-mcp/
+output/
 nul
 node_modules/
 dist/

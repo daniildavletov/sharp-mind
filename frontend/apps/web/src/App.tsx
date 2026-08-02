@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import {
     backToNoteFromCards,
     clearActiveSection,
@@ -62,7 +62,6 @@ const cardsFilterItems: Array<{ id: CardFilter; label: string }> = [
     { id: 'all', label: 'Все' },
     { id: 'stale', label: 'К повторению' },
     { id: 'proposal', label: 'Предложения' },
-    { id: 'current', label: 'Актуальные' },
 ]
 
 interface CardChipProps {
@@ -232,21 +231,56 @@ function App({ initialState }: AppProps) {
     const [editingSectionId, setEditingSectionId] = useState<string | null>(null)
     const [draftSectionTitle, setDraftSectionTitle] = useState('')
     const [draftSectionSummary, setDraftSectionSummary] = useState('')
+    const reviewDialogRef = useRef<HTMLElement>(null)
 
     const activeNote = getActiveNote(state)
     const visibleCards = getVisibleCards(state)
-    const visibleCardStats = getCardStats(visibleCards)
     const noteCardStats = getCardStats(activeNote.cards)
     const folderGroups = state.folders.map((folder) => ({
         folder,
         notes: getNotesInFolder(state, folder.id),
     }))
-    const cardsSection =
-        state.cardsSectionId === 'all-sections'
-            ? undefined
-            : activeNote.sections.find((section) => section.id === state.cardsSectionId)
     const reviewCard = getCurrentReviewCard(state)
     const reviewSection = activeNote.sections.find((section) => section.id === reviewCard?.sectionId)
+
+    useEffect(() => {
+        if (state.mode !== 'review') {
+            return
+        }
+
+        const previouslyFocused = document.activeElement as HTMLElement | null
+
+        const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+            if (event.key !== 'Escape') {
+                return
+            }
+
+            setState((current) => ({
+                ...current,
+                mode: 'cards',
+                reviewAnswerVisible: false,
+                reviewScore: null,
+            }))
+        }
+
+        document.addEventListener('keydown', closeOnEscape)
+
+        return () => {
+            document.removeEventListener('keydown', closeOnEscape)
+            previouslyFocused?.focus()
+        }
+    }, [state.mode])
+
+    useEffect(() => {
+        if (state.mode !== 'review') {
+            return
+        }
+
+        const selector = state.reviewAnswerVisible
+            ? '.score-button'
+            : '[data-review-autofocus]'
+        reviewDialogRef.current?.querySelector<HTMLElement>(selector)?.focus()
+    }, [state.mode, state.reviewIndex, state.reviewAnswerVisible])
 
     const closeComposer = () => {
         setPendingCreate(null)
@@ -332,497 +366,618 @@ function App({ initialState }: AppProps) {
         )
     }
 
-    if (state.mode === 'review') {
-        if (!reviewCard) {
-            return (
-                <main className="review-shell">
-                    <section className="review-empty">
+    const renderLibraryRail = () => (
+        <aside className="library-rail">
+            <div className="library-rail__brand">
+                <div className="library-rail__badge">SM</div>
+                <div>
+                    <p className="eyebrow">Библиотека</p>
+                    <h1 className="library-rail__title">Sharp Mind</h1>
+                </div>
+            </div>
+
+            <div className="library-rail__actions">
+                <button
+                    className="primary-button primary-button--full"
+                    onClick={() => {
+                        if (pendingCreate) {
+                            closeComposer()
+                            return
+                        }
+
+                        setCreateMenuOpen((current) => !current)
+                    }}
+                    type="button"
+                >
+                    Создать
+                </button>
+
+                {createMenuOpen ? (
+                    <div className="create-menu">
                         <button
-                            className="back-button"
+                            className="create-menu__item"
                             onClick={() => {
-                                setState((current) => ({ ...current, mode: 'cards' }))
+                                beginCreate('note')
                             }}
                             type="button"
                         >
-                            ← К карточкам
+                            Новая заметка
                         </button>
-                        <p className="eyebrow">Режим повторения</p>
-                        <h1 className="review-empty__title">Нет карточек для повторения</h1>
-                        <p className="review-empty__body">
-                            Вернитесь к экрану карточек и выберите другой фильтр или секцию.
-                        </p>
-                    </section>
-                </main>
-            )
-        }
-
-        return (
-            <main className="review-shell">
-                <header className="review-shell__hero">
-                    <div className="review-shell__hero-main">
                         <button
-                            className="back-button"
+                            className="create-menu__item"
                             onClick={() => {
-                                setState((current) => ({
-                                    ...current,
-                                    mode: 'cards',
-                                    reviewAnswerVisible: false,
-                                    reviewScore: null,
-                                }))
+                                beginCreate('folder')
                             }}
                             type="button"
                         >
-                            ← К карточкам
+                            Новая папка
                         </button>
-                        <p className="eyebrow">Режим повторения</p>
-                        <h1 className="review-shell__title">{reviewCard.title}</h1>
-                        <p className="review-shell__subtitle">
-                            Источник: {activeNote.title} · {getSectionTitle(reviewSection)}
-                        </p>
                     </div>
+                ) : null}
 
-                    <div className="review-shell__hero-side">
-                        <span className={`status-badge status-badge--${reviewCard.status}`}>
-                            {cardStatusLabels[reviewCard.status]}
-                        </span>
-                        <span className="review-shell__meta">
-                            Карточка {state.reviewIndex + 1} из {state.reviewCardIds.length}
-                        </span>
+                {pendingCreate ? (
+                    <div className="create-composer">
+                        <label className="create-composer__label" htmlFor="create-item-name">
+                            {createTargetLabels[pendingCreate]}
+                        </label>
+                        <input
+                            autoFocus
+                            className="create-composer__input"
+                            id="create-item-name"
+                            onChange={(event) => {
+                                setDraftName(event.target.value)
+                            }}
+                            onKeyDown={(event) => {
+                                handleComposerKeyDown(event, submitCreate, closeComposer)
+                            }}
+                            placeholder={createTargetPlaceholders[pendingCreate]}
+                            type="text"
+                            value={draftName}
+                        />
+                        <div className="create-composer__actions">
+                            <button
+                                className="ghost-button ghost-button--small"
+                                onClick={closeComposer}
+                                type="button"
+                            >
+                                Отмена
+                            </button>
+                            <button
+                                className="primary-button primary-button--small"
+                                onClick={submitCreate}
+                                type="button"
+                            >
+                                Сохранить
+                            </button>
+                        </div>
                     </div>
-                </header>
+                ) : null}
+            </div>
 
-                <section className="review-grid">
-                    <article className="review-card review-card--prompt">
-                        <p className="eyebrow">Вопрос</p>
-                        <h2>{reviewCard.title}</h2>
-                    </article>
+            <nav aria-label="Дерево заметок" className="tree">
+                {folderGroups.map(({ folder, notes }) => {
+                    const isExpanded = folder.id === state.expandedFolderId
 
-                    {state.reviewAnswerVisible ? (
-                        <article className="review-card review-card--answer">
-                            <p className="eyebrow">Ответ</p>
-                            <p>{reviewCard.body}</p>
-                        </article>
-                    ) : (
-                        <article className="review-card review-card--placeholder">
-                            <p className="eyebrow">Ответ</p>
-                            <p>Сначала ответьте устно, затем откройте ответ для сверки.</p>
-                        </article>
-                    )}
-                </section>
-
-                <footer className="review-shell__footer">
-                    {state.reviewAnswerVisible ? (
-                        <div className="review-shell__scores">
-                            {(
-                                [
-                                    ['hard', 'Сложно'],
-                                    ['normal', 'Нормально'],
-                                    ['easy', 'Легко'],
-                                ] as const
-                            ).map(([score, label]) => (
-                                <button
-                                    className={`score-button score-button--${score}`}
-                                    key={score}
-                                    onClick={() => {
-                                        setState((current) => moveToNextReviewStep(current))
-                                    }}
-                                    type="button"
+                    return (
+                        <div className="tree-group" key={folder.id}>
+                            <button
+                                className={`tree-folder ${
+                                    isExpanded ? 'tree-folder--active' : ''
+                                }`}
+                                onClick={() => {
+                                    setState((current) => selectFolder(current, folder.id))
+                                }}
+                                type="button"
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className={`tree-folder__caret ${
+                                        isExpanded ? 'tree-folder__caret--open' : ''
+                                    }`}
                                 >
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <button
-                            className="primary-button"
-                            onClick={() => {
-                                setState((current) => revealReviewAnswer(current))
-                            }}
-                            type="button"
-                        >
-                            Показать ответ
-                        </button>
-                    )}
-
-                    <button
-                        className="ghost-button"
-                        onClick={() => {
-                            setState((current) => openSourceFromReview(current))
-                        }}
-                        type="button"
-                    >
-                        Открыть источник
-                    </button>
-                </footer>
-            </main>
-        )
-    }
-
-    if (state.mode === 'cards') {
-        return (
-            <main className="cards-screen">
-                <header className="cards-screen__hero">
-                    <div className="cards-screen__hero-main">
-                        <button
-                            className="back-button"
-                            onClick={() => {
-                                setState((current) => backToNoteFromCards(current))
-                            }}
-                            type="button"
-                        >
-                            ← К секциям
-                        </button>
-                        <p className="eyebrow">Карточки заметки</p>
-                        <h1 className="cards-screen__title">{activeNote.title}</h1>
-                        <p className="cards-screen__subtitle">
-                            {state.cardsSectionId === 'all-sections'
-                                ? 'Открыты карточки всей заметки.'
-                                : `Сейчас открыт раздел «${getSectionTitle(cardsSection)}».`}
-                        </p>
-                    </div>
-
-                    <div className="cards-screen__hero-side">
-                        <div className="cards-screen__stats">
-                            <span>Всего: {noteCardStats.total}</span>
-                            <span>К повторению: {noteCardStats.stale}</span>
-                            <span>Предложения: {noteCardStats.proposal}</span>
-                        </div>
-                        <button
-                            className="primary-button"
-                            onClick={() => {
-                                setState((current) => enterReview(current))
-                            }}
-                            type="button"
-                        >
-                            Перейти к повторению
-                        </button>
-                    </div>
-                </header>
-
-                <section className="cards-screen__toolbar">
-                    <div className="chip-row" aria-label="Секции заметки">
-                        <button
-                            className={`chip ${
-                                state.cardsSectionId === 'all-sections' ? 'chip--active' : ''
-                            }`}
-                            onClick={() => {
-                                setState((current) => selectCardsSection(current, 'all-sections'))
-                            }}
-                            type="button"
-                        >
-                            Все секции
-                        </button>
-                        {activeNote.sections.map((section) => (
-                            <button
-                                className={`chip ${
-                                    state.cardsSectionId === section.id ? 'chip--active' : ''
-                                }`}
-                                key={section.id}
-                                onClick={() => {
-                                    setState((current) => selectCardsSection(current, section.id))
-                                }}
-                                type="button"
-                            >
-                                {getSectionTitle(section)}
+                                    ›
+                                </span>
+                                <span className="tree-folder__name">{folder.name}</span>
+                                <span className="tree-folder__count">{notes.length}</span>
                             </button>
-                        ))}
-                    </div>
 
-                    <div className="chip-row" aria-label="Фильтр карточек">
-                        {cardsFilterItems.map((filter) => (
-                            <button
-                                className={`chip ${
-                                    state.cardFilter === filter.id ? 'chip--active' : ''
-                                }`}
-                                key={filter.id}
-                                onClick={() => {
-                                    setState((current) => setCardFilter(current, filter.id))
-                                }}
-                                type="button"
-                            >
-                                {filter.label}
-                            </button>
-                        ))}
-                    </div>
-                </section>
-
-                <section className="cards-screen__content">
-                    <div className="cards-screen__content-header">
-                        <div>
-                            <p className="eyebrow">Текущий срез</p>
-                            <h2>
-                                {state.cardsSectionId === 'all-sections'
-                                    ? 'Все карточки заметки'
-                                    : getSectionTitle(cardsSection)}
-                            </h2>
-                        </div>
-                        <div className="cards-screen__microstats">
-                            <span>Видно: {visibleCardStats.total}</span>
-                            <span>Актуальные: {visibleCardStats.current}</span>
-                            <span>К повторению: {visibleCardStats.stale}</span>
-                        </div>
-                    </div>
-
-                    {visibleCards.length === 0 ? (
-                        <div className="empty-state">
-                            Для выбранной секции и фильтра пока нет карточек.
-                        </div>
-                    ) : (
-                        <div className="card-grid">
-                            {visibleCards.map((card) => {
-                                const sourceSection = activeNote.sections.find(
-                                    (section) => section.id === card.sectionId,
-                                )
-
-                                return (
-                                    <article className="card-item" key={card.id}>
-                                        <div className="card-item__topline">
-                                            <p className="eyebrow">Карточка</p>
-                                            <span
-                                                className={`status-badge status-badge--${card.status}`}
-                                            >
-                                                {card.proposalDecision
-                                                    ? proposalDecisionLabels[card.proposalDecision]
-                                                    : cardStatusLabels[card.status]}
-                                            </span>
-                                        </div>
-
-                                        <h3 className="card-item__title">{card.title}</h3>
-                                        <p className="card-item__body">{card.body}</p>
-
-                                        {state.cardsSectionId === 'all-sections' ? (
-                                            <p className="card-item__source">
-                                                Источник: {getSectionTitle(sourceSection)}
-                                            </p>
-                                        ) : null}
-
-                                        <div className="card-item__actions">
+                            {isExpanded ? (
+                                <div className="tree-notes">
+                                    {notes.length === 0 ? (
+                                        <p className="tree-notes__empty">Пока нет заметок</p>
+                                    ) : (
+                                        notes.map((note) => (
                                             <button
-                                                className="ghost-button ghost-button--small"
+                                                className={`tree-note ${
+                                                    note.id === state.activeNoteId
+                                                        ? 'tree-note--active'
+                                                        : ''
+                                                }`}
+                                                key={note.id}
                                                 onClick={() => {
-                                                    setState((current) =>
-                                                        openReviewSource(current, card.sectionId),
-                                                    )
+                                                    setState((current) => selectNote(current, note.id))
                                                 }}
                                                 type="button"
                                             >
-                                                Открыть источник
+                                                {note.title}
                                             </button>
-
-                                            {card.status === 'proposal' ? (
-                                                <>
-                                                    <button
-                                                        className="ghost-button ghost-button--small"
-                                                        onClick={() => {
-                                                            setState((current) =>
-                                                                setProposalDecision(
-                                                                    current,
-                                                                    card.id,
-                                                                    'accepted',
-                                                                ),
-                                                            )
-                                                        }}
-                                                        type="button"
-                                                    >
-                                                        Принять
-                                                    </button>
-                                                    <button
-                                                        className="ghost-button ghost-button--small"
-                                                        onClick={() => {
-                                                            setState((current) =>
-                                                                setProposalDecision(
-                                                                    current,
-                                                                    card.id,
-                                                                    'rejected',
-                                                                ),
-                                                            )
-                                                        }}
-                                                        type="button"
-                                                    >
-                                                        Отклонить
-                                                    </button>
-                                                </>
-                                            ) : null}
-                                        </div>
-                                    </article>
-                                )
-                            })}
+                                        ))
+                                    )}
+                                </div>
+                            ) : null}
                         </div>
-                    )}
-                </section>
+                    )
+                })}
+            </nav>
+        </aside>
+    )
+
+    if (state.mode === 'cards' || state.mode === 'review') {
+        const isReviewOpen = state.mode === 'review'
+        const workspaceSectionId =
+            isReviewOpen && reviewCard ? reviewCard.sectionId : state.cardsSectionId
+        const workspaceSection =
+            workspaceSectionId === 'all-sections'
+                ? undefined
+                : activeNote.sections.find((section) => section.id === workspaceSectionId)
+        const workspaceCards = activeNote.cards.filter((card) => {
+            const belongsToSection =
+                workspaceSectionId === 'all-sections' || card.sectionId === workspaceSectionId
+            const matchesFilter = state.cardFilter === 'all' || card.status === state.cardFilter
+
+            return belongsToSection && matchesFilter
+        })
+        const workspaceCardStats = getCardStats(workspaceCards)
+        const closeReview = () => {
+            setState((current) => ({
+                ...current,
+                mode: 'cards',
+                reviewAnswerVisible: false,
+                reviewScore: null,
+            }))
+        }
+        const trapReviewFocus = (event: KeyboardEvent<HTMLElement>) => {
+            if (event.key !== 'Tab') {
+                return
+            }
+
+            const focusable = Array.from(
+                reviewDialogRef.current?.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+                ) ?? [],
+            )
+            const first = focusable[0]
+            const last = focusable[focusable.length - 1]
+
+            if (!first || !last) {
+                return
+            }
+
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault()
+                last.focus()
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first.focus()
+            }
+        }
+
+        return (
+            <main className={`cards-workspace ${isReviewOpen ? 'cards-workspace--reviewing' : ''}`}>
+                <div
+                    aria-hidden={isReviewOpen ? true : undefined}
+                    className="cards-workspace__background"
+                    inert={isReviewOpen ? true : undefined}
+                >
+                    {renderLibraryRail()}
+
+                    <section className="cards-workspace__main">
+                        <header className="cards-workspace__hero">
+                            <div className="cards-workspace__heading">
+                                <p className="eyebrow">Заметка</p>
+                                <h1 className="cards-workspace__title">{activeNote.title}</h1>
+                            </div>
+                            <div className="cards-workspace__stats" aria-label="Статистика карточек">
+                                <span>{noteCardStats.total} карточек</span>
+                                <span>{noteCardStats.stale} к повторению</span>
+                                <span>{noteCardStats.proposal} предложение</span>
+                            </div>
+                        </header>
+
+                        <div className="workspace-tabs" role="tablist" aria-label="Режим заметки">
+                            <button
+                                aria-selected="false"
+                                className="workspace-tabs__tab"
+                                onClick={() => {
+                                    setState((current) => backToNoteFromCards(current))
+                                }}
+                                role="tab"
+                                type="button"
+                            >
+                                Заметка
+                            </button>
+                            <button
+                                aria-selected="true"
+                                className="workspace-tabs__tab workspace-tabs__tab--active"
+                                role="tab"
+                                type="button"
+                            >
+                                Карточки {noteCardStats.total}
+                            </button>
+                        </div>
+
+                        <div className="cards-workspace__toolbar">
+                            <div className="chip-row" aria-label="Фильтр карточек">
+                                {cardsFilterItems.map((filter) => (
+                                    <button
+                                        className={`chip ${
+                                            state.cardFilter === filter.id ? 'chip--active' : ''
+                                        }`}
+                                        key={filter.id}
+                                        onClick={() => {
+                                            setState((current) => setCardFilter(current, filter.id))
+                                        }}
+                                        type="button"
+                                    >
+                                        {filter.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <button
+                                className="primary-button"
+                                disabled={visibleCards.length === 0}
+                                onClick={() => {
+                                    setState((current) => enterReview(current))
+                                }}
+                                type="button"
+                            >
+                                Начать повторение
+                            </button>
+                        </div>
+
+                        <div className="cards-board">
+                            <nav className="cards-section-outline" aria-label="Секции карточек">
+                                <p className="cards-section-outline__label">Секции</p>
+                                <button
+                                    className={`cards-section-outline__item ${
+                                        workspaceSectionId === 'all-sections'
+                                            ? 'cards-section-outline__item--active'
+                                            : ''
+                                    }`}
+                                    data-section-id="all-sections"
+                                    onClick={() => {
+                                        setState((current) =>
+                                            selectCardsSection(current, 'all-sections'),
+                                        )
+                                    }}
+                                    type="button"
+                                >
+                                    <span>Все секции</span>
+                                    <span className="cards-section-outline__count">
+                                        {noteCardStats.total}
+                                    </span>
+                                </button>
+                                {activeNote.sections.map((section) => {
+                                    const stats = getSectionCardStats(activeNote, section.id)
+
+                                    return (
+                                        <button
+                                            className={`cards-section-outline__item ${
+                                                workspaceSectionId === section.id
+                                                    ? 'cards-section-outline__item--active'
+                                                    : ''
+                                            }`}
+                                            data-section-id={section.id}
+                                            key={section.id}
+                                            onClick={() => {
+                                                setState((current) =>
+                                                    selectCardsSection(current, section.id),
+                                                )
+                                            }}
+                                            type="button"
+                                        >
+                                            <span>{getSectionTitle(section)}</span>
+                                            <span className="cards-section-outline__count">
+                                                {stats.total}
+                                            </span>
+                                        </button>
+                                    )
+                                })}
+                            </nav>
+
+                            <section className="cards-panel" aria-labelledby="cards-panel-title">
+                                <header className="cards-panel__header">
+                                    <div className="cards-panel__heading">
+                                        <p className="eyebrow">Карточки секции</p>
+                                        <h2 id="cards-panel-title">
+                                            {workspaceSectionId === 'all-sections'
+                                                ? 'Все карточки заметки'
+                                                : getSectionTitle(workspaceSection)}
+                                        </h2>
+                                        {workspaceSection ? (
+                                            <p className="cards-panel__summary">
+                                                {workspaceSection.summary}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                    <div className="cards-panel__microstats">
+                                        <span>{workspaceCardStats.total} видно</span>
+                                        <span>{workspaceCardStats.stale} к повторению</span>
+                                    </div>
+                                </header>
+
+                                {workspaceCards.length === 0 ? (
+                                    <div className="empty-state">
+                                        Для выбранной секции и фильтра пока нет карточек.
+                                    </div>
+                                ) : (
+                                    <div className="cards-list">
+                                        {workspaceCards.map((card) => {
+                                            const sourceSection = activeNote.sections.find(
+                                                (section) => section.id === card.sectionId,
+                                            )
+
+                                            return (
+                                                <details className="cards-list__item" key={card.id}>
+                                                    <summary className="cards-list__summary">
+                                                        <span className="cards-list__question">
+                                                            {card.title}
+                                                        </span>
+                                                        <span className="cards-list__meta">
+                                                            <span
+                                                                className={`status-badge status-badge--${card.status}`}
+                                                            >
+                                                                {card.proposalDecision
+                                                                    ? proposalDecisionLabels[
+                                                                          card.proposalDecision
+                                                                      ]
+                                                                    : cardStatusLabels[card.status]}
+                                                            </span>
+                                                            <span className="cards-list__reveal">
+                                                                Ответ
+                                                            </span>
+                                                        </span>
+                                                    </summary>
+                                                    <div className="cards-list__answer">
+                                                        <p>{card.body}</p>
+                                                        {workspaceSectionId === 'all-sections' ? (
+                                                            <p className="cards-list__source">
+                                                                Источник: {getSectionTitle(sourceSection)}
+                                                            </p>
+                                                        ) : null}
+                                                        <div className="cards-list__actions">
+                                                            <button
+                                                                className="ghost-button ghost-button--small"
+                                                                onClick={() => {
+                                                                    setState((current) =>
+                                                                        openReviewSource(
+                                                                            current,
+                                                                            card.sectionId,
+                                                                        ),
+                                                                    )
+                                                                }}
+                                                                type="button"
+                                                            >
+                                                                Открыть источник
+                                                            </button>
+                                                            {card.status === 'proposal' ? (
+                                                                <>
+                                                                    <button
+                                                                        className="ghost-button ghost-button--small"
+                                                                        onClick={() => {
+                                                                            setState((current) =>
+                                                                                setProposalDecision(
+                                                                                    current,
+                                                                                    card.id,
+                                                                                    'accepted',
+                                                                                ),
+                                                                            )
+                                                                        }}
+                                                                        type="button"
+                                                                    >
+                                                                        Принять
+                                                                    </button>
+                                                                    <button
+                                                                        className="ghost-button ghost-button--small"
+                                                                        onClick={() => {
+                                                                            setState((current) =>
+                                                                                setProposalDecision(
+                                                                                    current,
+                                                                                    card.id,
+                                                                                    'rejected',
+                                                                                ),
+                                                                            )
+                                                                        }}
+                                                                        type="button"
+                                                                    >
+                                                                        Отклонить
+                                                                    </button>
+                                                                </>
+                                                            ) : null}
+                                                        </div>
+                                                    </div>
+                                                </details>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </section>
+                        </div>
+                    </section>
+                </div>
+
+                {isReviewOpen ? (
+                    <div className="review-overlay" onMouseDown={closeReview}>
+                        <section
+                            aria-labelledby="review-dialog-title"
+                            aria-modal="true"
+                            className="review-dialog"
+                            onKeyDown={trapReviewFocus}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            ref={reviewDialogRef}
+                            role="dialog"
+                        >
+                            <header className="review-dialog__topbar">
+                                <div>
+                                    <p className="eyebrow">Повторение</p>
+                                    {reviewCard ? (
+                                        <p className="review-dialog__progress">
+                                            Карточка {state.reviewIndex + 1} из{' '}
+                                            {state.reviewCardIds.length}
+                                        </p>
+                                    ) : null}
+                                </div>
+                                <button
+                                    className="ghost-button ghost-button--small"
+                                    onClick={closeReview}
+                                    type="button"
+                                >
+                                    Закрыть
+                                </button>
+                            </header>
+
+                            {reviewCard ? (
+                                <>
+                                    <div className="review-dialog__prompt">
+                                        <span
+                                            className={`status-badge status-badge--${reviewCard.status}`}
+                                        >
+                                            {cardStatusLabels[reviewCard.status]}
+                                        </span>
+                                        <h2 id="review-dialog-title">{reviewCard.title}</h2>
+                                        {!state.reviewAnswerVisible ? (
+                                            <p className="review-dialog__hint">
+                                                Сформулируйте ответ вслух и только затем откройте его.
+                                            </p>
+                                        ) : null}
+                                    </div>
+
+                                    {state.reviewAnswerVisible ? (
+                                        <div className="review-dialog__revealed">
+                                            <div className="review-dialog__answer">
+                                                <p className="eyebrow">Ответ</p>
+                                                <p>{reviewCard.body}</p>
+                                            </div>
+                                            <p className="review-dialog__source">
+                                                Источник: {activeNote.title} ·{' '}
+                                                {getSectionTitle(reviewSection)}
+                                            </p>
+                                            <div className="review-dialog__footer">
+                                                <div
+                                                    className="review-dialog__scores"
+                                                    aria-label="Оценить ответ"
+                                                >
+                                                    {(
+                                                        [
+                                                            ['hard', 'Сложно'],
+                                                            ['normal', 'Нормально'],
+                                                            ['easy', 'Легко'],
+                                                        ] as const
+                                                    ).map(([score, label]) => (
+                                                        <button
+                                                            className={`score-button score-button--${score}`}
+                                                            key={score}
+                                                            onClick={() => {
+                                                                setState((current) =>
+                                                                    moveToNextReviewStep(current),
+                                                                )
+                                                            }}
+                                                            type="button"
+                                                        >
+                                                            {label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <button
+                                                    className="ghost-button ghost-button--small"
+                                                    onClick={() => {
+                                                        setState((current) =>
+                                                            openSourceFromReview(current),
+                                                        )
+                                                    }}
+                                                    type="button"
+                                                >
+                                                    Открыть источник
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <button
+                                            className="primary-button review-dialog__reveal"
+                                            data-review-autofocus
+                                            onClick={() => {
+                                                setState((current) =>
+                                                    revealReviewAnswer(current),
+                                                )
+                                            }}
+                                            type="button"
+                                        >
+                                            Показать ответ
+                                        </button>
+                                    )}
+                                </>
+                            ) : (
+                                <div className="review-dialog__empty">
+                                    <h2 id="review-dialog-title">Нет карточек для повторения</h2>
+                                    <p>
+                                        Закройте окно и выберите другую секцию или фильтр.
+                                    </p>
+                                </div>
+                            )}
+                        </section>
+                    </div>
+                ) : null}
             </main>
         )
     }
 
     return (
-        <main className="note-shell">
-            <aside className="library-rail">
-                <div className="library-rail__brand">
-                    <div className="library-rail__badge">SM</div>
-                    <div>
-                        <p className="eyebrow">Библиотека</p>
-                        <h1 className="library-rail__title">Sharp Mind</h1>
-                    </div>
-                </div>
+        <main className="cards-workspace cards-workspace--note">
+            <div className="cards-workspace__background">
+                {renderLibraryRail()}
 
-                <div className="library-rail__actions">
-                    <button
-                        className="primary-button primary-button--full"
-                        onClick={() => {
-                            if (pendingCreate) {
-                                closeComposer()
-                                return
-                            }
-
-                            setCreateMenuOpen((current) => !current)
-                        }}
-                        type="button"
-                    >
-                        Создать
-                    </button>
-
-                    {createMenuOpen ? (
-                        <div className="create-menu">
-                            <button
-                                className="create-menu__item"
-                                onClick={() => {
-                                    beginCreate('note')
-                                }}
-                                type="button"
-                            >
-                                Новая заметка
-                            </button>
-                            <button
-                                className="create-menu__item"
-                                onClick={() => {
-                                    beginCreate('folder')
-                                }}
-                                type="button"
-                            >
-                                Новая папка
-                            </button>
+                <section className="cards-workspace__main cards-workspace__main--note">
+                    <header className="cards-workspace__hero">
+                        <div className="cards-workspace__heading">
+                            <p className="eyebrow">Заметка</p>
+                            <h1 className="cards-workspace__title">{activeNote.title}</h1>
                         </div>
-                    ) : null}
-
-                    {pendingCreate ? (
-                        <div className="create-composer">
-                            <label className="create-composer__label" htmlFor="create-item-name">
-                                {createTargetLabels[pendingCreate]}
-                            </label>
-                            <input
-                                autoFocus
-                                className="create-composer__input"
-                                id="create-item-name"
-                                onChange={(event) => {
-                                    setDraftName(event.target.value)
-                                }}
-                                onKeyDown={(event) => {
-                                    handleComposerKeyDown(event, submitCreate, closeComposer)
-                                }}
-                                placeholder={createTargetPlaceholders[pendingCreate]}
-                                type="text"
-                                value={draftName}
-                            />
-                            <div className="create-composer__actions">
-                                <button
-                                    className="ghost-button ghost-button--small"
-                                    onClick={closeComposer}
-                                    type="button"
-                                >
-                                    Отмена
-                                </button>
-                                <button
-                                    className="primary-button primary-button--small"
-                                    onClick={submitCreate}
-                                    type="button"
-                                >
-                                    Сохранить
-                                </button>
-                            </div>
+                        <div className="cards-workspace__stats" aria-label="Статистика карточек">
+                            <span>{noteCardStats.total} карточек</span>
+                            <span>{noteCardStats.stale} к повторению</span>
+                            <span>{noteCardStats.proposal} предложение</span>
                         </div>
-                    ) : null}
-                </div>
+                    </header>
 
-                <nav aria-label="Дерево заметок" className="tree">
-                    {folderGroups.map(({ folder, notes }) => {
-                        const isExpanded = folder.id === state.expandedFolderId
-
-                        return (
-                            <div className="tree-group" key={folder.id}>
-                                <button
-                                    className={`tree-folder ${
-                                        isExpanded ? 'tree-folder--active' : ''
-                                    }`}
-                                    onClick={() => {
-                                        setState((current) => selectFolder(current, folder.id))
-                                    }}
-                                    type="button"
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={`tree-folder__caret ${
-                                            isExpanded ? 'tree-folder__caret--open' : ''
-                                        }`}
-                                    >
-                                        ›
-                                    </span>
-                                    <span className="tree-folder__name">{folder.name}</span>
-                                    <span className="tree-folder__count">{notes.length}</span>
-                                </button>
-
-                                {isExpanded ? (
-                                    <div className="tree-notes">
-                                        {notes.length === 0 ? (
-                                            <p className="tree-notes__empty">Пока нет заметок</p>
-                                        ) : (
-                                            notes.map((note) => (
-                                                <button
-                                                    className={`tree-note ${
-                                                        note.id === state.activeNoteId
-                                                            ? 'tree-note--active'
-                                                            : ''
-                                                    }`}
-                                                    key={note.id}
-                                                    onClick={() => {
-                                                        setState((current) =>
-                                                            selectNote(current, note.id),
-                                                        )
-                                                    }}
-                                                    type="button"
-                                                >
-                                                    {note.title}
-                                                </button>
-                                            ))
-                                        )}
-                                    </div>
-                                ) : null}
-                            </div>
-                        )
-                    })}
-                </nav>
-            </aside>
-
-            <section className="note-workspace" onClick={handleNoteWorkspaceClick}>
-                <header className="note-workspace__hero">
-                    <div className="note-workspace__heading">
-                        <p className="eyebrow">Заметка</p>
-                        <h2 className="note-workspace__title">{activeNote.title}</h2>
-                    </div>
-                    <div className="note-workspace__summary">
-                        <CardChip
+                    <div className="workspace-tabs" role="tablist" aria-label="Режим заметки">
+                        <button
+                            aria-selected="true"
+                            className="workspace-tabs__tab workspace-tabs__tab--active"
+                            role="tab"
+                            type="button"
+                        >
+                            Заметка
+                        </button>
+                        <button
+                            aria-selected="false"
+                            className="workspace-tabs__tab"
                             onClick={() => {
                                 setState((current) =>
-                                    selectCardsSection(current, 'all-sections'),
+                                    selectCardsSection(current, current.cardsSectionId),
                                 )
                             }}
-                            stale={noteCardStats.stale}
-                            tone="note"
-                            total={noteCardStats.total}
-                        />
+                            role="tab"
+                            type="button"
+                        >
+                            Карточки {noteCardStats.total}
+                        </button>
                     </div>
-                </header>
 
-                <article className="note-sheet">
+                    <section
+                        className="note-workspace note-workspace--tabbed"
+                        onClick={handleNoteWorkspaceClick}
+                    >
+                        <article className="note-sheet">
                     {activeNote.sections.map((section) => {
                         const sectionStats = getSectionCardStats(activeNote, section.id)
                         const isActive = section.id === state.activeSectionId
@@ -1007,8 +1162,10 @@ function App({ initialState }: AppProps) {
                         </button>
                         <span className="note-sheet__add-label">Добавить секцию</span>
                     </div>
-                </article>
-            </section>
+                        </article>
+                    </section>
+                </section>
+            </div>
         </main>
     )
 }
