@@ -3,8 +3,10 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const srcDir = resolve(import.meta.dirname)
-const indexCss = readFileSync(resolve(srcDir, 'index.css'), 'utf8')
-const appCss = readFileSync(resolve(srcDir, 'App.css'), 'utf8')
+const normalizeLineEndings = (value: string) => value.replace(/\r\n/g, '\n')
+const indexCss = normalizeLineEndings(readFileSync(resolve(srcDir, 'index.css'), 'utf8'))
+const appCss = normalizeLineEndings(readFileSync(resolve(srcDir, 'App.css'), 'utf8'))
+const practiceCss = normalizeLineEndings(readFileSync(resolve(srcDir, 'Practice.css'), 'utf8'))
 
 describe('theme', () => {
     it('defines Catppuccin Latte tokens with mauve accent', () => {
@@ -35,5 +37,19 @@ describe('theme', () => {
         expect(appCss).not.toContain('#496359')
         expect(appCss).not.toContain('#2d4c41')
         expect(appCss).not.toContain('#506d60')
+    })
+
+    it('builds the selected practice layout from the shared theme', () => {
+        expect(practiceCss).toContain('var(--accent)')
+        expect(practiceCss).toContain('grid-template-columns: repeat(10, minmax(0, 1fr));')
+        expect(practiceCss).toContain('grid-template-columns: minmax(220px, 0.23fr) minmax(0, 1fr);')
+        expect(practiceCss).toContain('overflow-y: hidden;')
+        expect(practiceCss).toContain('.practice-attempt__progress {\n  position: relative;')
+        expect(practiceCss).toContain('margin-bottom: -28px;')
+        expect(practiceCss).toContain('.practice-editor textarea {')
+        expect(practiceCss).toContain('font-size: 0.76rem;')
+        expect(practiceCss).toContain('@media (max-width: 980px)')
+        expect(practiceCss).not.toContain('linear-gradient')
+        expect(practiceCss).not.toContain('radial-gradient')
     })
 })

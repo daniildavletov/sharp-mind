@@ -4,6 +4,8 @@ import {
     clearActiveSection,
     createFolder,
     createNote,
+    createPracticeCard,
+    createPracticeNote,
     createSection,
     createInitialAppState,
     deleteSection,
@@ -85,6 +87,38 @@ describe('app-state', () => {
         expect(nextState.activeSectionId).toBe(createdSection?.id)
         expect(nextState.cardsSectionId).toBe(createdSection?.id)
         expect(nextState.mode).toBe('note')
+    })
+
+    it('creates an explicit practice reflection note in the current library folder', () => {
+        const initial = createInitialAppState()
+
+        const state = createPracticeNote(
+            initial,
+            'Разбор: система резервирования',
+            'Сначала сформулировать инварианты.',
+        )
+        const note = getActiveNote(state)
+
+        expect(note.title).toBe('Разбор: система резервирования')
+        expect(note.sections[0].title).toBe('Выводы из практики')
+        expect(note.sections[0].summary).toBe('Сначала сформулировать инварианты.')
+    })
+
+    it('creates a practice card only after an explicit user action', () => {
+        const initial = createInitialAppState()
+
+        const state = createPracticeCard(
+            initial,
+            'Что проверить перед выбором блокировки?',
+            'Инварианты и границу транзакции.',
+        )
+        const card = getActiveNote(state).cards.at(-1)
+
+        expect(card).toMatchObject({
+            title: 'Что проверить перед выбором блокировки?',
+            body: 'Инварианты и границу транзакции.',
+            status: 'current',
+        })
     })
 
     it('creates globally unique section ids across different notes', () => {

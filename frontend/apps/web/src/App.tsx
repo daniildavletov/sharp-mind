@@ -5,6 +5,8 @@ import {
     createFolder,
     createInitialAppState,
     createNote,
+    createPracticeCard,
+    createPracticeNote,
     createSection,
     deleteSection,
     enterReview,
@@ -29,6 +31,8 @@ import {
     type Note,
     type Section,
 } from './app-state'
+import Practice from './Practice'
+import SharpMindHeader from './SharpMindHeader'
 import './App.css'
 
 const sectionToneLabels = {
@@ -221,10 +225,12 @@ function moveToNextReviewStep(state: AppState): AppState {
 
 interface AppProps {
     initialState?: AppState
+    initialArea?: 'library' | 'practice'
 }
 
-function App({ initialState }: AppProps) {
+function App({ initialState, initialArea = 'library' }: AppProps) {
     const [state, setState] = useState(() => initialState ?? createInitialAppState())
+    const [area, setArea] = useState<'library' | 'practice'>(initialArea)
     const [createMenuOpen, setCreateMenuOpen] = useState(false)
     const [pendingCreate, setPendingCreate] = useState<'folder' | 'note' | null>(null)
     const [draftName, setDraftName] = useState('')
@@ -366,16 +372,24 @@ function App({ initialState }: AppProps) {
         )
     }
 
+    if (area === 'practice') {
+        return (
+            <Practice
+                onBackToLibrary={() => setArea('library')}
+                onCreateNote={(title, body) => {
+                    setState((current) => createPracticeNote(current, title, body))
+                    setArea('library')
+                }}
+                onCreateCard={(front, back) => {
+                    setState((current) => createPracticeCard(current, front, back))
+                    setArea('library')
+                }}
+            />
+        )
+    }
+
     const renderLibraryRail = () => (
         <aside className="library-rail">
-            <div className="library-rail__brand">
-                <div className="library-rail__badge">SM</div>
-                <div>
-                    <p className="eyebrow">Библиотека</p>
-                    <h1 className="library-rail__title">Sharp Mind</h1>
-                </div>
-            </div>
-
             <div className="library-rail__actions">
                 <button
                     className="primary-button primary-button--full"
@@ -569,6 +583,11 @@ function App({ initialState }: AppProps) {
                     className="cards-workspace__background"
                     inert={isReviewOpen ? true : undefined}
                 >
+                    <SharpMindHeader
+                        active="library"
+                        onOpenLibrary={() => setArea('library')}
+                        onOpenPractice={() => setArea('practice')}
+                    />
                     {renderLibraryRail()}
 
                     <section className="cards-workspace__main">
@@ -934,6 +953,11 @@ function App({ initialState }: AppProps) {
     return (
         <main className="cards-workspace cards-workspace--note">
             <div className="cards-workspace__background">
+                <SharpMindHeader
+                    active="library"
+                    onOpenLibrary={() => setArea('library')}
+                    onOpenPractice={() => setArea('practice')}
+                />
                 {renderLibraryRail()}
 
                 <section className="cards-workspace__main cards-workspace__main--note">

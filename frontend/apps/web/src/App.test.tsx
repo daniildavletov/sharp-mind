@@ -10,6 +10,20 @@ import {
 } from './app-state'
 
 describe('App', () => {
+    it('exposes Practice as a top-level destination and can start there', () => {
+        const libraryMarkup = renderToStaticMarkup(<App />)
+        const practiceMarkup = renderToStaticMarkup(<App initialArea="practice" />)
+
+        expect(libraryMarkup).toContain('Открыть практику')
+        expect(libraryMarkup).toContain('class="practice-header"')
+        expect(libraryMarkup).toContain('aria-label="Открыть библиотеку"')
+        expect(libraryMarkup).toContain('aria-current="page"')
+        expect(libraryMarkup).not.toContain('library-rail__brand')
+        expect(libraryMarkup).not.toContain('library-rail__destination')
+        expect(practiceMarkup).toContain('practice-dashboard')
+        expect(practiceMarkup).toContain('Практика системного проектирования')
+    })
+
     it('renders the note inside the shared workspace with compact section chips', () => {
         const markup = renderToStaticMarkup(<App />)
 

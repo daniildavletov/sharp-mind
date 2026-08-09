@@ -494,6 +494,49 @@ export function createNote(state: AppState, title: string): AppState {
     }
 }
 
+export function createPracticeNote(state: AppState, title: string, body: string): AppState {
+    const created = createNote(state, title)
+    if (created === state || !created.activeSectionId) {
+        return state
+    }
+
+    return updateSection(created, created.activeSectionId, {
+        title: 'Выводы из практики',
+        summary: body.trim() || 'Зафиксируйте вывод после практической попытки.',
+    })
+}
+
+export function createPracticeCard(state: AppState, front: string, back: string): AppState {
+    const activeNote = getActiveNote(state)
+    const sourceSection =
+        activeNote.sections.find((section) => section.id === state.activeSectionId) ??
+        activeNote.sections[0]
+
+    if (!sourceSection) {
+        return state
+    }
+
+    const existingIds = new Set(state.notes.flatMap((note) => note.cards.map((card) => card.id)))
+    const cardId = createUniqueId(existingIds, front, 'practice-card')
+    const card: Card = {
+        id: cardId,
+        sectionId: sourceSection.id,
+        title: front.trim() || 'Вывод из практики',
+        body: back.trim() || 'Дополните ответ после разбора попытки.',
+        status: 'current',
+        proposalDecision: null,
+    }
+
+    return {
+        ...state,
+        notes: state.notes.map((note) =>
+            note.id === activeNote.id ? { ...note, cards: [...note.cards, card] } : note,
+        ),
+        activeSectionId: sourceSection.id,
+        cardsSectionId: sourceSection.id,
+    }
+}
+
 export function createSection(state: AppState): AppState {
     const activeNote = getActiveNote(state)
     const existingSectionIds = new Set(
