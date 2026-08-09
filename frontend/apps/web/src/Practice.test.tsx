@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest'
 import Practice from './Practice'
 import {
     completeCurrentStage,
+    createBlankCase,
     createInitialPracticeState,
     duplicateActiveCase,
     finishAttempt,
+    getActiveCase,
+    markActiveCaseReady,
+    openCaseCreationChooser,
     openPracticeScreen,
+    previewActiveCase,
+    removeCaseCriterion,
     startAttempt,
 } from './practice-state'
 
@@ -87,14 +93,122 @@ describe('Practice', () => {
         expect(markup).not.toContain('Итоговый балл')
     })
 
-    it('renders a copied case in the lightweight template editor', () => {
+    it('renders a copied case in the full two-column editor', () => {
         const state = duplicateActiveCase(createInitialPracticeState())
         const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
 
         expect(markup).toContain('practice-builder')
-        expect(markup).toContain('Настройка собственного кейса')
+        expect(markup).toContain('practice-builder__shell')
         expect(markup).toContain('Система заказов и резервирования товара — копия')
+        expect(markup).toContain('Настройки кейса')
         expect(markup).toContain('Порядок этапов')
-        expect(markup).toContain('Сохранить кейс')
+        expect(markup).toContain('Короткое название')
+        expect(markup).toContain('Критерии самопроверки')
+        expect(markup).toContain('Ответы интервьюера')
+        expect(markup).toContain('Готовность кейса')
+        expect(markup).toContain('Предпросмотр')
+        expect(markup).toContain('Сделать готовым')
+        expect(markup).toContain('aria-label="Этап готов"')
+        expect(markup).not.toContain('Сохранить кейс')
+    })
+
+    it('opens a blank editor on general case settings', () => {
+        const state = createBlankCase(createInitialPracticeState())
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Общие данные')
+        expect(markup).toContain('Название кейса')
+        expect(markup).toContain('Краткая постановка')
+        expect(markup).toContain('Полная постановка')
+        expect(markup).toContain('Тренируемые области')
+        expect(markup).toContain('Ожидаемые артефакты')
+        expect(markup).toContain('Новый этап')
+    })
+
+    it('offers duplication for nested criteria and interviewer answers', () => {
+        const state = duplicateActiveCase(createInitialPracticeState())
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('aria-label="Дублировать критерий 1"')
+        expect(markup).toContain('aria-label="Дублировать ответ 1"')
+    })
+
+    it('previews a draft without exposing attempt controls', () => {
+        const state = previewActiveCase(duplicateActiveCase(createInitialPracticeState()))
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Предпросмотр кейса')
+        expect(markup).toContain('Вернуться в редактор')
+        expect(markup).not.toContain('Выберите режим')
+    })
+
+    it('shows readiness gaps inside the editor after a rejected publish action', () => {
+        const state = markActiveCaseReady(createBlankCase(createInitialPracticeState()))
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Добавьте название кейса.')
+        expect(markup).toContain('aria-invalid="true"')
+        expect(markup).toContain('Осталось заполнить: 6')
+    })
+
+    it('shows every readiness gap instead of truncating the list', () => {
+        const state = markActiveCaseReady(createBlankCase(createInitialPracticeState()))
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Добавьте хотя бы один этап.')
+    })
+
+    it('makes the first missing criteria group focusable and invalid', () => {
+        const copied = duplicateActiveCase(createInitialPracticeState())
+        const stage = getActiveCase(copied).stages[0]
+        const withoutCriteria = stage.criteria.reduce(
+            (current, criterion) => removeCaseCriterion(current, stage.id, criterion.id),
+            copied,
+        )
+        const state = markActiveCaseReady(withoutCriteria)
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain(`id="stage-${stage.id}-criteria"`)
+        expect(markup).toContain('tabindex="-1"')
+        expect(markup).toContain('aria-invalid="true"')
+    })
+
+    it('offers editing for a ready custom case', () => {
+        const state = markActiveCaseReady(duplicateActiveCase(createInitialPracticeState()))
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Редактировать кейс')
+        expect(markup).toContain('Выберите режим')
+    })
+
+    it('offers blank and template-based ways to create a case', () => {
+        const state = openCaseCreationChooser(createInitialPracticeState())
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('practice-case-create')
+        expect(markup).toContain('Как начать свой кейс?')
+        expect(markup).toContain('Создать с нуля')
+        expect(markup).toContain('Взять готовый кейс за основу')
+        expect(markup).toContain('Система заказов и резервирования товара')
+    })
+
+    it('shows custom drafts in a separate My cases section', () => {
+        const created = duplicateActiveCase(createInitialPracticeState())
+        const state = openPracticeScreen(created, 'dashboard')
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Мои кейсы')
+        expect(markup).toContain('Черновик')
+        expect(markup).toContain('Продолжить редактирование')
+        expect(markup).toContain('Система заказов и резервирования товара — копия')
+    })
+
+    it('keeps the original attempt context on the dashboard after creating a draft', () => {
+        const created = createBlankCase(createInitialPracticeState())
+        const state = openPracticeScreen(created, 'dashboard')
+        const markup = renderToStaticMarkup(<Practice initialState={state} {...callbacks} />)
+
+        expect(markup).toContain('Текущая попытка')
+        expect(markup).toContain('Этап 4 из 10 · Учебный режим')
     })
 })

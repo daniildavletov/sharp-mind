@@ -1,6 +1,8 @@
 export type PracticeScreen =
     | 'dashboard'
     | 'case'
+    | 'case-create'
+    | 'case-preview'
     | 'attempt'
     | 'rubric'
     | 'debrief'
@@ -12,6 +14,8 @@ export type AttemptStatus = 'in-progress' | 'completed'
 export type StageStatus = 'pending' | 'in-progress' | 'completed'
 export type CriterionLevel = 'not-considered' | 'considered' | 'justified'
 export type ArtifactKind = 'link' | 'snapshot'
+export type CaseLifecycleStatus = 'draft' | 'ready'
+export type CaseStageDefinitionStatus = 'empty' | 'incomplete' | 'complete'
 
 export interface RubricCriterion {
     id: string
@@ -29,8 +33,7 @@ export interface PracticeStage {
     interviewerAnswers?: string[]
 }
 
-export interface PracticeCase {
-    id: string
+export interface CaseDraft {
     title: string
     summary: string
     description: string
@@ -38,8 +41,29 @@ export interface PracticeCase {
     skills: string[]
     expectedArtifacts: string[]
     stages: PracticeStage[]
+}
+
+export interface PracticeCase extends CaseDraft {
+    id: string
     isCustom: boolean
     sourceCaseId: string | null
+    lifecycleStatus: CaseLifecycleStatus
+    previousVersionId: string | null
+}
+
+export interface CaseValidationIssue {
+    fieldId: string
+    message: string
+    stageId: string | null
+}
+
+export interface CaseValidationResult {
+    valid: boolean
+    completionPercentage: number
+    completedCheckpoints: number
+    totalCheckpoints: number
+    issues: CaseValidationIssue[]
+    stageStatuses: Record<string, CaseStageDefinitionStatus>
 }
 
 export interface CriterionAssessment {
@@ -75,6 +99,12 @@ export interface PracticeAttempt {
     reflection: string
 }
 
+export interface BuilderUndoState {
+    caseSnapshot: PracticeCase
+    selectedStageId: string | null
+    message: string
+}
+
 export interface PracticeState {
     screen: PracticeScreen
     cases: PracticeCase[]
@@ -82,6 +112,9 @@ export interface PracticeState {
     activeCaseId: string
     activeAttemptId: string | null
     assessmentError: string | null
+    activeBuilderStageId: string | null
+    builderValidation: CaseValidationResult | null
+    builderUndo: BuilderUndoState | null
 }
 
 const stages: PracticeStage[] = [
@@ -350,6 +383,128 @@ const practiceCase: PracticeCase = {
     stages,
     isCustom: false,
     sourceCaseId: null,
+    lifecycleStatus: 'ready',
+    previousVersionId: null,
+}
+
+function hasText(value: string): boolean {
+    return value.trim().length > 0
+}
+
+function hasCompleteCriteria(stage: PracticeStage): boolean {
+    return (
+        stage.criteria.length > 0 &&
+        stage.criteria.some(
+            (criterion) => hasText(criterion.title) && hasText(criterion.description),
+        )
+    )
+}
+
+export function getCaseStageDefinitionStatus(
+    stage: PracticeStage,
+): CaseStageDefinitionStatus {
+    const isEmpty =
+        !hasText(stage.shortTitle) &&
+        !hasText(stage.title) &&
+        !hasText(stage.prompt) &&
+        !hasText(stage.expectedResult) &&
+        stage.criteria.every(
+            (criterion) => !hasText(criterion.title) && !hasText(criterion.description),
+        ) &&
+        (stage.interviewerAnswers ?? []).every((answer) => !hasText(answer))
+
+    if (isEmpty) {
+        return 'empty'
+    }
+
+    return hasText(stage.shortTitle) &&
+        hasText(stage.title) &&
+        hasText(stage.prompt) &&
+        hasText(stage.expectedResult) &&
+        hasCompleteCriteria(stage)
+        ? 'complete'
+        : 'incomplete'
+}
+
+export function validateCaseDefinition(draft: CaseDraft): CaseValidationResult {
+    const issues: CaseValidationIssue[] = []
+    let completedCheckpoints = 0
+    let totalCheckpoints = 7
+
+    const addGeneralCheckpoint = (valid: boolean, fieldId: string, message: string) => {
+        if (valid) {
+            completedCheckpoints += 1
+        } else {
+            issues.push({ fieldId, message, stageId: null })
+        }
+    }
+
+    addGeneralCheckpoint(hasText(draft.title), 'case-title', 'Добавьте название кейса.')
+    addGeneralCheckpoint(hasText(draft.summary), 'case-summary', 'Добавьте краткую постановку.')
+    addGeneralCheckpoint(
+        hasText(draft.description),
+        'case-description',
+        'Добавьте полную постановку.',
+    )
+    addGeneralCheckpoint(
+        Number.isFinite(draft.durationMinutes) && draft.durationMinutes > 0,
+        'case-duration',
+        'Укажите положительную длительность.',
+    )
+    addGeneralCheckpoint(
+        draft.skills.some(hasText),
+        'case-skills',
+        'Добавьте хотя бы одну тренируемую область.',
+    )
+    addGeneralCheckpoint(
+        draft.expectedArtifacts.some(hasText),
+        'case-artifacts',
+        'Добавьте хотя бы один ожидаемый артефакт.',
+    )
+    addGeneralCheckpoint(
+        draft.stages.length > 0,
+        'case-stages',
+        'Добавьте хотя бы один этап.',
+    )
+
+    const stageStatuses: Record<string, CaseStageDefinitionStatus> = {}
+    draft.stages.forEach((stage) => {
+        stageStatuses[stage.id] = getCaseStageDefinitionStatus(stage)
+        totalCheckpoints += 5
+
+        const checkpoints: Array<[boolean, string, string]> = [
+            [hasText(stage.shortTitle), `stage-${stage.id}-short-title`, 'Добавьте короткое название этапа.'],
+            [hasText(stage.title), `stage-${stage.id}-title`, 'Добавьте полное название этапа.'],
+            [hasText(stage.prompt), `stage-${stage.id}-prompt`, 'Добавьте задание этапа.'],
+            [
+                hasText(stage.expectedResult),
+                `stage-${stage.id}-expected-result`,
+                'Добавьте ожидаемый результат.',
+            ],
+            [
+                hasCompleteCriteria(stage),
+                `stage-${stage.id}-criteria`,
+                'Добавьте минимум один полностью заполненный критерий.',
+            ],
+        ]
+
+        checkpoints.forEach(([valid, fieldId, message]) => {
+            if (valid) {
+                completedCheckpoints += 1
+            } else {
+                issues.push({ fieldId, message, stageId: stage.id })
+            }
+        })
+    })
+
+    return {
+        valid: issues.length === 0,
+        completionPercentage: Math.round((completedCheckpoints / totalCheckpoints) * 100),
+        completedCheckpoints,
+        totalCheckpoints,
+        issues,
+        stageStatuses,
+    }
 }
 
 function createStageWork(stage: PracticeStage, status: StageStatus = 'pending'): StageWork {
@@ -437,6 +592,9 @@ export function createInitialPracticeState(): PracticeState {
         activeCaseId: practiceCase.id,
         activeAttemptId: active.id,
         assessmentError: null,
+        activeBuilderStageId: null,
+        builderValidation: null,
+        builderUndo: null,
     }
 }
 
@@ -582,6 +740,34 @@ export function addArtifact(
     }
 }
 
+export function createBlankCase(state: PracticeState): PracticeState {
+    const copyNumber = state.cases.filter((item) => item.isCustom).length + 1
+    const draft: PracticeCase = {
+        id: `custom-case-${copyNumber}`,
+        title: '',
+        summary: '',
+        description: '',
+        durationMinutes: 60,
+        skills: [],
+        expectedArtifacts: [],
+        stages: [],
+        isCustom: true,
+        sourceCaseId: null,
+        lifecycleStatus: 'draft',
+        previousVersionId: null,
+    }
+
+    return {
+        ...state,
+        screen: 'builder',
+        cases: [...state.cases, draft],
+        activeCaseId: draft.id,
+        activeBuilderStageId: null,
+        builderValidation: null,
+        builderUndo: null,
+    }
+}
+
 export function duplicateActiveCase(state: PracticeState): PracticeState {
     const source = getActiveCase(state)
     const copyId = `${source.id}-copy-${state.cases.length}`
@@ -591,6 +777,10 @@ export function duplicateActiveCase(state: PracticeState): PracticeState {
         title: `${source.title} — копия`,
         isCustom: true,
         sourceCaseId: source.id,
+        lifecycleStatus: 'draft',
+        previousVersionId: null,
+        skills: [...source.skills],
+        expectedArtifacts: [...source.expectedArtifacts],
         stages: source.stages.map((stage) => ({
             ...stage,
             criteria: stage.criteria.map((criterion) => ({ ...criterion })),
@@ -603,19 +793,375 @@ export function duplicateActiveCase(state: PracticeState): PracticeState {
         screen: 'builder',
         cases: [...state.cases, copy],
         activeCaseId: copyId,
-        activeAttemptId: null,
+        activeBuilderStageId: copy.stages[0]?.id ?? null,
+        builderValidation: null,
+        builderUndo: null,
     }
 }
 
 export function updateActiveCaseDetails(
     state: PracticeState,
-    details: Pick<PracticeCase, 'title' | 'summary'>,
+    details: Partial<CaseDraft>,
 ): PracticeState {
     return {
         ...state,
         cases: state.cases.map((item) =>
-            item.id === state.activeCaseId ? { ...item, ...details } : item,
+            item.id === state.activeCaseId
+                ? { ...item, ...details, lifecycleStatus: item.isCustom ? 'draft' : item.lifecycleStatus }
+                : item,
         ),
+        builderValidation: null,
+        builderUndo: null,
+    }
+}
+
+function nextId(prefix: string, existingIds: string[]): string {
+    let index = existingIds.length + 1
+    while (existingIds.includes(`${prefix}-${index}`)) {
+        index += 1
+    }
+    return `${prefix}-${index}`
+}
+
+function updateActiveCase(
+    state: PracticeState,
+    update: (practiceCase: PracticeCase) => PracticeCase,
+): PracticeState {
+    return {
+        ...state,
+        cases: state.cases.map((item) =>
+            item.id === state.activeCaseId ? update(item) : item,
+        ),
+        builderValidation: null,
+        builderUndo: null,
+    }
+}
+
+export function addCaseStage(state: PracticeState): PracticeState {
+    const practiceCase = getActiveCase(state)
+    const stageId = nextId(
+        `${practiceCase.id}-stage`,
+        practiceCase.stages.map((stage) => stage.id),
+    )
+    const stage: PracticeStage = {
+        id: stageId,
+        shortTitle: '',
+        title: '',
+        prompt: '',
+        expectedResult: '',
+        criteria: [],
+        interviewerAnswers: [],
+    }
+
+    return {
+        ...updateActiveCase(state, (item) => ({
+            ...item,
+            lifecycleStatus: 'draft',
+            stages: [...item.stages, stage],
+        })),
+        activeBuilderStageId: stageId,
+    }
+}
+
+export function updateActiveCaseStage(
+    state: PracticeState,
+    stageId: string,
+    details: Partial<Omit<PracticeStage, 'id' | 'criteria' | 'interviewerAnswers'>>,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) =>
+            stage.id === stageId ? { ...stage, ...details } : stage,
+        ),
+    }))
+}
+
+export function addCaseCriterion(state: PracticeState, stageId: string): PracticeState {
+    const stage = getActiveCase(state).stages.find((item) => item.id === stageId)
+    if (!stage) {
+        return state
+    }
+    const criterion: RubricCriterion = {
+        id: nextId(`${stageId}-criterion`, stage.criteria.map((item) => item.id)),
+        title: '',
+        description: '',
+    }
+
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((currentStage) =>
+            currentStage.id === stageId
+                ? { ...currentStage, criteria: [...currentStage.criteria, criterion] }
+                : currentStage,
+        ),
+    }))
+}
+
+export function updateCaseCriterion(
+    state: PracticeState,
+    stageId: string,
+    criterionId: string,
+    details: Partial<Pick<RubricCriterion, 'title' | 'description'>>,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) =>
+            stage.id === stageId
+                ? {
+                      ...stage,
+                      criteria: stage.criteria.map((criterion) =>
+                          criterion.id === criterionId
+                              ? { ...criterion, ...details }
+                              : criterion,
+                      ),
+                  }
+                : stage,
+        ),
+    }))
+}
+
+export function duplicateCaseCriterion(
+    state: PracticeState,
+    stageId: string,
+    criterionId: string,
+): PracticeState {
+    const stage = getActiveCase(state).stages.find((item) => item.id === stageId)
+    const sourceIndex = stage?.criteria.findIndex((item) => item.id === criterionId) ?? -1
+    if (!stage || sourceIndex < 0) {
+        return state
+    }
+    const source = stage.criteria[sourceIndex]
+    const copy: RubricCriterion = {
+        ...source,
+        id: nextId(`${stageId}-criterion`, stage.criteria.map((item) => item.id)),
+    }
+
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((currentStage) => {
+            if (currentStage.id !== stageId) {
+                return currentStage
+            }
+            const criteria = [...currentStage.criteria]
+            criteria.splice(sourceIndex + 1, 0, copy)
+            return { ...currentStage, criteria }
+        }),
+    }))
+}
+
+export function addCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) =>
+            stage.id === stageId
+                ? {
+                      ...stage,
+                      interviewerAnswers: [...(stage.interviewerAnswers ?? []), ''],
+                  }
+                : stage,
+        ),
+    }))
+}
+
+export function updateCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+    answerIndex: number,
+    answer: string,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) => {
+            if (stage.id !== stageId) {
+                return stage
+            }
+            const answers = [...(stage.interviewerAnswers ?? [])]
+            if (answerIndex < 0 || answerIndex >= answers.length) {
+                return stage
+            }
+            answers[answerIndex] = answer
+            return { ...stage, interviewerAnswers: answers }
+        }),
+    }))
+}
+
+export function duplicateCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+    answerIndex: number,
+): PracticeState {
+    const stage = getActiveCase(state).stages.find((item) => item.id === stageId)
+    const answers = stage?.interviewerAnswers ?? []
+    if (answerIndex < 0 || answerIndex >= answers.length) {
+        return state
+    }
+
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((currentStage) => {
+            if (currentStage.id !== stageId) {
+                return currentStage
+            }
+            const nextAnswers = [...(currentStage.interviewerAnswers ?? [])]
+            nextAnswers.splice(answerIndex + 1, 0, answers[answerIndex])
+            return { ...currentStage, interviewerAnswers: nextAnswers }
+        }),
+    }))
+}
+
+export function duplicateCaseStage(state: PracticeState, stageId: string): PracticeState {
+    const practiceCase = getActiveCase(state)
+    const sourceIndex = practiceCase.stages.findIndex((stage) => stage.id === stageId)
+    if (sourceIndex < 0) {
+        return state
+    }
+    const source = practiceCase.stages[sourceIndex]
+    const copyId = nextId(
+        `${practiceCase.id}-stage`,
+        practiceCase.stages.map((stage) => stage.id),
+    )
+    const copy: PracticeStage = {
+        ...source,
+        id: copyId,
+        criteria: source.criteria.map((criterion, index) => ({
+            ...criterion,
+            id: `${copyId}-criterion-${index + 1}`,
+        })),
+        interviewerAnswers: source.interviewerAnswers
+            ? [...source.interviewerAnswers]
+            : [],
+    }
+    const stages = [...practiceCase.stages]
+    stages.splice(sourceIndex + 1, 0, copy)
+
+    return {
+        ...updateActiveCase(state, (item) => ({
+            ...item,
+            lifecycleStatus: 'draft',
+            stages,
+        })),
+        activeBuilderStageId: copyId,
+    }
+}
+
+export function removeCaseCriterion(
+    state: PracticeState,
+    stageId: string,
+    criterionId: string,
+): PracticeState {
+    const practiceCase = getActiveCase(state)
+    const stage = practiceCase.stages.find((item) => item.id === stageId)
+    if (!stage?.criteria.some((criterion) => criterion.id === criterionId)) {
+        return state
+    }
+
+    return {
+        ...updateActiveCase(state, (item) => ({
+            ...item,
+            lifecycleStatus: 'draft',
+            stages: item.stages.map((currentStage) =>
+                currentStage.id === stageId
+                    ? {
+                          ...currentStage,
+                          criteria: currentStage.criteria.filter(
+                              (criterion) => criterion.id !== criterionId,
+                          ),
+                      }
+                    : currentStage,
+            ),
+        })),
+        builderUndo: {
+            caseSnapshot: practiceCase,
+            selectedStageId: state.activeBuilderStageId,
+            message: 'Критерий удалён.',
+        },
+    }
+}
+
+export function removeCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+    answerIndex: number,
+): PracticeState {
+    const practiceCase = getActiveCase(state)
+    const stage = practiceCase.stages.find((item) => item.id === stageId)
+    const answers = stage?.interviewerAnswers ?? []
+    if (answerIndex < 0 || answerIndex >= answers.length) {
+        return state
+    }
+
+    return {
+        ...updateActiveCase(state, (item) => ({
+            ...item,
+            lifecycleStatus: 'draft',
+            stages: item.stages.map((currentStage) => {
+                if (currentStage.id !== stageId) {
+                    return currentStage
+                }
+                return {
+                    ...currentStage,
+                    interviewerAnswers: (currentStage.interviewerAnswers ?? []).filter(
+                        (_, index) => index !== answerIndex,
+                    ),
+                }
+            }),
+        })),
+        builderUndo: {
+            caseSnapshot: practiceCase,
+            selectedStageId: state.activeBuilderStageId,
+            message: 'Ответ интервьюера удалён.',
+        },
+    }
+}
+
+export function removeCaseStage(state: PracticeState, stageId: string): PracticeState {
+    const practiceCase = getActiveCase(state)
+    if (!practiceCase.stages.some((stage) => stage.id === stageId)) {
+        return state
+    }
+    const nextStages = practiceCase.stages.filter((stage) => stage.id !== stageId)
+
+    return {
+        ...updateActiveCase(state, (item) => ({
+            ...item,
+            lifecycleStatus: 'draft',
+            stages: nextStages,
+        })),
+        activeBuilderStageId:
+            state.activeBuilderStageId === stageId
+                ? nextStages[0]?.id ?? null
+                : state.activeBuilderStageId,
+        builderUndo: {
+            caseSnapshot: practiceCase,
+            selectedStageId: state.activeBuilderStageId,
+            message: 'Этап удалён.',
+        },
+    }
+}
+
+export function undoLastBuilderChange(state: PracticeState): PracticeState {
+    if (!state.builderUndo) {
+        return state
+    }
+    const { caseSnapshot, selectedStageId } = state.builderUndo
+    return {
+        ...state,
+        cases: state.cases.map((item) =>
+            item.id === caseSnapshot.id ? caseSnapshot : item,
+        ),
+        activeBuilderStageId: selectedStageId,
+        builderUndo: null,
+        builderValidation: null,
     }
 }
 
@@ -638,8 +1184,231 @@ export function moveCaseStage(
     return {
         ...state,
         cases: state.cases.map((item) =>
-            item.id === activeCase.id ? { ...item, stages: reordered } : item,
+            item.id === activeCase.id
+                ? { ...item, lifecycleStatus: 'draft', stages: reordered }
+                : item,
         ),
+        builderValidation: null,
+        builderUndo: null,
+    }
+}
+
+export function reorderCaseStage(
+    state: PracticeState,
+    stageId: string,
+    targetStageId: string,
+): PracticeState {
+    const practiceCase = getActiveCase(state)
+    const sourceIndex = practiceCase.stages.findIndex((stage) => stage.id === stageId)
+    const targetIndex = practiceCase.stages.findIndex((stage) => stage.id === targetStageId)
+    if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+        return state
+    }
+    const stages = [...practiceCase.stages]
+    const [stage] = stages.splice(sourceIndex, 1)
+    stages.splice(targetIndex, 0, stage)
+
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages,
+    }))
+}
+
+export function moveCaseCriterion(
+    state: PracticeState,
+    stageId: string,
+    criterionId: string,
+    direction: 'up' | 'down',
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) => {
+            if (stage.id !== stageId) {
+                return stage
+            }
+            const index = stage.criteria.findIndex((criterion) => criterion.id === criterionId)
+            const nextIndex = direction === 'up' ? index - 1 : index + 1
+            if (index < 0 || nextIndex < 0 || nextIndex >= stage.criteria.length) {
+                return stage
+            }
+            const criteria = [...stage.criteria]
+            const [criterion] = criteria.splice(index, 1)
+            criteria.splice(nextIndex, 0, criterion)
+            return { ...stage, criteria }
+        }),
+    }))
+}
+
+export function moveCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+    answerIndex: number,
+    direction: 'up' | 'down',
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) => {
+            if (stage.id !== stageId) {
+                return stage
+            }
+            const answers = [...(stage.interviewerAnswers ?? [])]
+            const nextIndex = direction === 'up' ? answerIndex - 1 : answerIndex + 1
+            if (answerIndex < 0 || nextIndex < 0 || nextIndex >= answers.length) {
+                return stage
+            }
+            const [answer] = answers.splice(answerIndex, 1)
+            answers.splice(nextIndex, 0, answer)
+            return { ...stage, interviewerAnswers: answers }
+        }),
+    }))
+}
+
+export function reorderCaseCriterion(
+    state: PracticeState,
+    stageId: string,
+    criterionId: string,
+    targetCriterionId: string,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) => {
+            if (stage.id !== stageId) {
+                return stage
+            }
+            const sourceIndex = stage.criteria.findIndex(
+                (criterion) => criterion.id === criterionId,
+            )
+            const targetIndex = stage.criteria.findIndex(
+                (criterion) => criterion.id === targetCriterionId,
+            )
+            if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+                return stage
+            }
+            const criteria = [...stage.criteria]
+            const [criterion] = criteria.splice(sourceIndex, 1)
+            criteria.splice(targetIndex, 0, criterion)
+            return { ...stage, criteria }
+        }),
+    }))
+}
+
+export function reorderCaseInterviewerAnswer(
+    state: PracticeState,
+    stageId: string,
+    answerIndex: number,
+    targetAnswerIndex: number,
+): PracticeState {
+    return updateActiveCase(state, (item) => ({
+        ...item,
+        lifecycleStatus: 'draft',
+        stages: item.stages.map((stage) => {
+            if (stage.id !== stageId) {
+                return stage
+            }
+            const answers = [...(stage.interviewerAnswers ?? [])]
+            if (
+                answerIndex < 0 ||
+                targetAnswerIndex < 0 ||
+                answerIndex >= answers.length ||
+                targetAnswerIndex >= answers.length ||
+                answerIndex === targetAnswerIndex
+            ) {
+                return stage
+            }
+            const [answer] = answers.splice(answerIndex, 1)
+            answers.splice(targetAnswerIndex, 0, answer)
+            return { ...stage, interviewerAnswers: answers }
+        }),
+    }))
+}
+
+export function openCaseCreationChooser(state: PracticeState): PracticeState {
+    return {
+        ...state,
+        screen: 'case-create',
+        builderValidation: null,
+        builderUndo: null,
+    }
+}
+
+export function previewActiveCase(state: PracticeState): PracticeState {
+    return { ...state, screen: 'case-preview' }
+}
+
+export function markActiveCaseReady(state: PracticeState): PracticeState {
+    const validation = validateCaseDefinition(getActiveCase(state))
+    if (!validation.valid) {
+        return {
+            ...state,
+            screen: 'builder',
+            activeBuilderStageId: validation.issues[0]?.stageId ?? null,
+            builderValidation: validation,
+        }
+    }
+
+    return {
+        ...state,
+        screen: 'case',
+        cases: state.cases.map((item) =>
+            item.id === state.activeCaseId ? { ...item, lifecycleStatus: 'ready' } : item,
+        ),
+        builderValidation: validation,
+        builderUndo: null,
+    }
+}
+
+export function editActiveCase(state: PracticeState): PracticeState {
+    const source = getActiveCase(state)
+    if (!source.isCustom) {
+        return duplicateActiveCase(state)
+    }
+
+    const hasAttempts = state.attempts.some((attempt) => attempt.caseId === source.id)
+    if (!hasAttempts) {
+        return {
+            ...state,
+            screen: 'builder',
+            cases: state.cases.map((item) =>
+                item.id === source.id ? { ...item, lifecycleStatus: 'draft' } : item,
+            ),
+            activeBuilderStageId: source.stages[0]?.id ?? null,
+            builderValidation: null,
+            builderUndo: null,
+        }
+    }
+
+    const versionId = nextId(
+        `${source.id}-version`,
+        state.cases.map((item) => item.id),
+    )
+    const version: PracticeCase = {
+        ...source,
+        id: versionId,
+        lifecycleStatus: 'draft',
+        previousVersionId: source.id,
+        skills: [...source.skills],
+        expectedArtifacts: [...source.expectedArtifacts],
+        stages: source.stages.map((stage) => ({
+            ...stage,
+            criteria: stage.criteria.map((criterion) => ({ ...criterion })),
+            interviewerAnswers: stage.interviewerAnswers
+                ? [...stage.interviewerAnswers]
+                : [],
+        })),
+    }
+
+    return {
+        ...state,
+        screen: 'builder',
+        cases: [...state.cases, version],
+        activeCaseId: version.id,
+        activeBuilderStageId: version.stages[0]?.id ?? null,
+        builderValidation: null,
+        builderUndo: null,
     }
 }
 
@@ -678,6 +1447,36 @@ export function openPracticeScreen(
     screen: PracticeScreen,
 ): PracticeState {
     return { ...state, screen, assessmentError: null }
+}
+
+export function resumeActiveAttempt(state: PracticeState): PracticeState {
+    const attempt = getActiveAttempt(state)
+    if (!attempt || attempt.status !== 'in-progress') {
+        return state
+    }
+    return {
+        ...state,
+        screen: 'attempt',
+        activeCaseId: attempt.caseId,
+        assessmentError: null,
+    }
+}
+
+export function selectAttemptForDebrief(
+    state: PracticeState,
+    attemptId: string,
+): PracticeState {
+    const attempt = state.attempts.find((item) => item.id === attemptId)
+    if (!attempt || attempt.status !== 'completed') {
+        return state
+    }
+    return {
+        ...state,
+        screen: 'debrief',
+        activeAttemptId: attempt.id,
+        activeCaseId: attempt.caseId,
+        assessmentError: null,
+    }
 }
 
 export function selectPracticeStage(state: PracticeState, stageId: string): PracticeState {

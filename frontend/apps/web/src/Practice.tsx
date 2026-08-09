@@ -7,9 +7,15 @@ import {
     ArrowUp,
     ArrowUpRight,
     BookOpen,
+    CaretDown,
+    CheckCircle,
     Check,
+    Circle,
     Clock,
     Copy,
+    DotsSixVertical,
+    DotsThree,
+    Eye,
     FileImage,
     FileText,
     Link as LinkIcon,
@@ -17,28 +23,57 @@ import {
     LockSimple,
     NotePencil,
     Plus,
+    Trash,
+    WarningCircle,
     X,
 } from '@phosphor-icons/react'
 import {
     addArtifact,
+    addCaseCriterion,
+    addCaseInterviewerAnswer,
+    addCaseStage,
     completeCurrentStage,
     continueAfterRubric,
+    createBlankCase,
     createInitialPracticeState,
     duplicateActiveCase,
+    duplicateCaseCriterion,
+    duplicateCaseInterviewerAnswer,
+    duplicateCaseStage,
+    editActiveCase,
     finishAttempt,
     getActiveAttempt,
     getActiveCase,
     getComparisonAttempts,
+    getCaseStageDefinitionStatus,
+    markActiveCaseReady,
+    moveCaseCriterion,
+    moveCaseInterviewerAnswer,
     moveCaseStage,
+    openCaseCreationChooser,
     openPracticeScreen,
+    previewActiveCase,
+    removeCaseCriterion,
+    removeCaseInterviewerAnswer,
+    removeCaseStage,
+    reorderCaseCriterion,
+    reorderCaseInterviewerAnswer,
+    reorderCaseStage,
     revealInterviewerAnswers,
+    resumeActiveAttempt,
+    selectAttemptForDebrief,
     selectPracticeStage,
     setCriterionAssessment,
     startAttempt,
     tickAttemptTime,
+    undoLastBuilderChange,
     updateActiveCaseDetails,
+    updateActiveCaseStage,
+    updateCaseCriterion,
+    updateCaseInterviewerAnswer,
     updateReflection,
     updateStageNotes,
+    validateCaseDefinition,
     type ArtifactKind,
     type CriterionLevel,
     type PracticeAttempt,
@@ -104,9 +139,12 @@ function PracticeDashboard({
     setState: React.Dispatch<React.SetStateAction<PracticeState>>
     onBackToLibrary: () => void
 }) {
-    const activeCase = getActiveCase(state)
     const activeAttempt = getActiveAttempt(state)
+    const attemptCase = activeAttempt
+        ? state.cases.find((item) => item.id === activeAttempt.caseId) ?? null
+        : null
     const completedAttempts = state.attempts.filter((attempt) => attempt.status === 'completed')
+    const customCases = state.cases.filter((item) => item.isCustom)
 
     return (
         <main className="practice-dashboard">
@@ -126,35 +164,81 @@ function PracticeDashboard({
                 <button
                     className="primary-button"
                     type="button"
-                    onClick={() => setState((current) => duplicateActiveCase(current))}
+                    onClick={() => setState((current) => openCaseCreationChooser(current))}
                 >
                     <Copy aria-hidden="true" size={18} />
                     Создать свой кейс
                 </button>
             </section>
 
-            {activeAttempt?.status === 'in-progress' ? (
+            {activeAttempt?.status === 'in-progress' && attemptCase ? (
                 <section className="practice-resume" aria-labelledby="resume-title">
                     <div className="practice-resume__copy">
                         <span className="practice-kicker">Текущая попытка</span>
-                        <h2 id="resume-title">{activeCase.title}</h2>
+                        <h2 id="resume-title">{attemptCase.title}</h2>
                         <p>
                             Этап{' '}
-                            {activeCase.stages.findIndex(
+                            {attemptCase.stages.findIndex(
                                 (stage) => stage.id === activeAttempt.currentStageId,
                             ) + 1}{' '}
-                            из {activeCase.stages.length} · Учебный режим
+                            из {attemptCase.stages.length} · Учебный режим
                         </p>
                     </div>
                     <button
                         className="primary-button"
                         type="button"
                         onClick={() =>
-                            setState((current) => openPracticeScreen(current, 'attempt'))
+                            setState((current) => resumeActiveAttempt(current))
                         }
                     >
                         Продолжить попытку
                     </button>
+                </section>
+            ) : null}
+
+            {customCases.length > 0 ? (
+                <section className="practice-my-cases" aria-labelledby="my-cases-title">
+                    <div className="section-heading">
+                        <div>
+                            <span className="practice-kicker">Личная коллекция</span>
+                            <h2 id="my-cases-title">Мои кейсы</h2>
+                        </div>
+                        <span>{customCases.length} кейс</span>
+                    </div>
+                    <div className="practice-my-cases__grid">
+                        {customCases.map((practiceCase) => (
+                            <article key={practiceCase.id}>
+                                <div className="practice-my-cases__meta">
+                                    <span className={`practice-case-status is-${practiceCase.lifecycleStatus}`}>
+                                        {practiceCase.lifecycleStatus === 'draft' ? 'Черновик' : 'Готов'}
+                                    </span>
+                                    <small>{practiceCase.stages.length} этапов · {practiceCase.durationMinutes} минут</small>
+                                </div>
+                                <h3>{practiceCase.title || 'Без названия'}</h3>
+                                <p>{practiceCase.summary || 'Постановка пока не заполнена.'}</p>
+                                <button
+                                    className="ghost-button"
+                                    type="button"
+                                    onClick={() =>
+                                        setState((current) => ({
+                                            ...current,
+                                            activeCaseId: practiceCase.id,
+                                            activeBuilderStageId: practiceCase.stages[0]?.id ?? null,
+                                            screen:
+                                                practiceCase.lifecycleStatus === 'draft'
+                                                    ? 'builder'
+                                                    : 'case',
+                                        }))
+                                    }
+                                >
+                                    {practiceCase.lifecycleStatus === 'draft'
+                                        ? 'Продолжить редактирование'
+                                        : 'Открыть кейс'}
+                                    <ArrowUpRight aria-hidden="true" size={16} />
+                                </button>
+                            </article>
+                        ))}
+                    </div>
                 </section>
             ) : null}
 
@@ -212,11 +296,9 @@ function PracticeDashboard({
                                 type="button"
                                 key={attempt.id}
                                 onClick={() =>
-                                    setState((current) => ({
-                                        ...current,
-                                        activeAttemptId: attempt.id,
-                                        screen: 'debrief',
-                                    }))
+                                    setState((current) =>
+                                        selectAttemptForDebrief(current, attempt.id),
+                                    )
                                 }
                             >
                                 <span>Попытка {index + 1}</span>
@@ -233,7 +315,7 @@ function PracticeDashboard({
     )
 }
 
-function CaseDetails({
+function CaseCreationChooser({
     state,
     setState,
     onBackToLibrary,
@@ -241,6 +323,81 @@ function CaseDetails({
     state: PracticeState
     setState: React.Dispatch<React.SetStateAction<PracticeState>>
     onBackToLibrary: () => void
+}) {
+    const templates = state.cases.filter((item) => !item.isCustom)
+
+    return (
+        <main className="practice-case-create">
+            <PracticeHeader
+                onBackToLibrary={onBackToLibrary}
+                onOpenDashboard={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
+            />
+            <section className="practice-case-create__content">
+                <button
+                    className="back-button"
+                    type="button"
+                    onClick={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
+                >
+                    <ArrowLeft aria-hidden="true" size={17} />
+                    К практике
+                </button>
+                <div className="practice-case-create__hero">
+                    <span className="practice-kicker">Новый кейс</span>
+                    <h1>Как начать свой кейс?</h1>
+                    <p>Создайте структуру самостоятельно или возьмите готовый маршрут за основу.</p>
+                </div>
+                <div className="practice-case-create__options">
+                    <button
+                        className="practice-case-create__blank"
+                        type="button"
+                        onClick={() => setState((current) => createBlankCase(current))}
+                    >
+                        <span><Plus aria-hidden="true" size={24} /></span>
+                        <strong>Создать с нуля</strong>
+                        <small>Пустые настройки и собственный порядок этапов.</small>
+                    </button>
+                    <section className="practice-case-create__templates">
+                        <div>
+                            <span><Copy aria-hidden="true" size={21} /></span>
+                            <div>
+                                <strong>Взять готовый кейс за основу</strong>
+                                <small>Исходный шаблон останется неизменным.</small>
+                            </div>
+                        </div>
+                        {templates.map((template) => (
+                            <button
+                                type="button"
+                                key={template.id}
+                                onClick={() =>
+                                    setState((current) =>
+                                        duplicateActiveCase({ ...current, activeCaseId: template.id }),
+                                    )
+                                }
+                            >
+                                <div>
+                                    <strong>{template.title}</strong>
+                                    <small>{template.stages.length} этапов · {template.durationMinutes} минут</small>
+                                </div>
+                                <ArrowUpRight aria-hidden="true" size={17} />
+                            </button>
+                        ))}
+                    </section>
+                </div>
+            </section>
+        </main>
+    )
+}
+
+function CaseDetails({
+    state,
+    setState,
+    onBackToLibrary,
+    preview = false,
+}: {
+    state: PracticeState
+    setState: React.Dispatch<React.SetStateAction<PracticeState>>
+    onBackToLibrary: () => void
+    preview?: boolean
 }) {
     const practiceCase = getActiveCase(state)
 
@@ -251,17 +408,34 @@ function CaseDetails({
                 onOpenDashboard={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
             />
             <section className="practice-case-details">
-                <button
-                    className="back-button"
-                    type="button"
-                    onClick={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
-                >
-                    <ArrowLeft aria-hidden="true" size={17} />
-                    К практике
-                </button>
+                <div className="practice-case-details__actions">
+                    <button
+                        className="back-button"
+                        type="button"
+                        onClick={() =>
+                            setState((current) =>
+                                openPracticeScreen(current, preview ? 'builder' : 'dashboard'),
+                            )
+                        }
+                    >
+                        <ArrowLeft aria-hidden="true" size={17} />
+                        {preview ? 'Вернуться в редактор' : 'К практике'}
+                    </button>
+                    {!preview && practiceCase.isCustom ? (
+                        <button
+                            className="ghost-button"
+                            type="button"
+                            onClick={() => setState((current) => editActiveCase(current))}
+                        >
+                            Редактировать кейс
+                        </button>
+                    ) : null}
+                </div>
                 <div className="practice-case-details__hero">
                     <div>
-                        <p className="practice-eyebrow">Backend system design · 10 этапов</p>
+                        <p className="practice-eyebrow">
+                            {preview ? 'Предпросмотр кейса' : 'Backend system design'} · {practiceCase.stages.length} этапов
+                        </p>
                         <h1>{practiceCase.title}</h1>
                         <p>{practiceCase.description}</p>
                     </div>
@@ -272,29 +446,40 @@ function CaseDetails({
                     </div>
                 </div>
                 <div className="practice-case-details__columns">
-                    <section>
-                        <span className="practice-kicker">Выберите режим</span>
-                        <div className="practice-mode-list">
-                            <button
-                                type="button"
-                                onClick={() => setState((current) => startAttempt(current, 'guided'))}
-                            >
-                                <BookOpen aria-hidden="true" size={22} />
-                                <strong>Учебный</strong>
-                                <span>Маршрут виден, этапы доступны в любом порядке.</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setState((current) => startAttempt(current, 'simulation'))
-                                }
-                            >
-                                <Clock aria-hidden="true" size={22} />
-                                <strong>Симуляция · 60 минут</strong>
-                                <span>Без подсказок, рубрики и прошлых решений до разбора.</span>
-                            </button>
-                        </div>
-                    </section>
+                    {preview ? (
+                        <section>
+                            <span className="practice-kicker">Маршрут</span>
+                            <ol className="practice-case-preview__stages">
+                                {practiceCase.stages.map((stage) => (
+                                    <li key={stage.id}>{stage.title || 'Новый этап'}</li>
+                                ))}
+                            </ol>
+                        </section>
+                    ) : (
+                        <section>
+                            <span className="practice-kicker">Выберите режим</span>
+                            <div className="practice-mode-list">
+                                <button
+                                    type="button"
+                                    onClick={() => setState((current) => startAttempt(current, 'guided'))}
+                                >
+                                    <BookOpen aria-hidden="true" size={22} />
+                                    <strong>Учебный</strong>
+                                    <span>Маршрут виден, этапы доступны в любом порядке.</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setState((current) => startAttempt(current, 'simulation'))
+                                    }
+                                >
+                                    <Clock aria-hidden="true" size={22} />
+                                    <strong>Симуляция · 60 минут</strong>
+                                    <span>Без подсказок, рубрики и прошлых решений до разбора.</span>
+                                </button>
+                            </div>
+                        </section>
+                    )}
                     <section>
                         <span className="practice-kicker">Ожидаемые артефакты</span>
                         <ul className="practice-artifact-expectations">
@@ -949,6 +1134,90 @@ function ComparisonScreen({
     )
 }
 
+function BuilderStageStatus({ status }: { status: 'empty' | 'incomplete' | 'complete' }) {
+    if (status === 'complete') {
+        return (
+            <span className="practice-builder-status is-complete" role="img" aria-label="Этап готов" title="Этап готов">
+                <CheckCircle aria-hidden="true" size={20} weight="bold" />
+            </span>
+        )
+    }
+    if (status === 'incomplete') {
+        return (
+            <span className="practice-builder-status is-incomplete" role="img" aria-label="В этапе есть пробелы" title="В этапе есть пробелы">
+                <WarningCircle aria-hidden="true" size={20} weight="bold" />
+            </span>
+        )
+    }
+    return (
+        <span className="practice-builder-status is-empty" role="img" aria-label="Этап пустой" title="Этап пустой">
+            <Circle aria-hidden="true" size={18} weight="bold" />
+        </span>
+    )
+}
+
+function BuilderTagField({
+    id,
+    label,
+    values,
+    placeholder,
+    invalid,
+    onChange,
+}: {
+    id: string
+    label: string
+    values: string[]
+    placeholder: string
+    invalid: boolean
+    onChange: (values: string[]) => void
+}) {
+    const [input, setInput] = useState('')
+    const addValue = () => {
+        const value = input.trim()
+        if (!value || values.includes(value)) {
+            setInput('')
+            return
+        }
+        onChange([...values, value])
+        setInput('')
+    }
+
+    return (
+        <label className="practice-builder-field practice-builder-tags" htmlFor={id}>
+            <span>{label}</span>
+            <div className={invalid ? 'is-invalid' : ''}>
+                {values.map((value) => (
+                    <span className="practice-builder-tags__item" key={value}>
+                        {value}
+                        <button
+                            type="button"
+                            aria-label={`Удалить ${value}`}
+                            onClick={() => onChange(values.filter((item) => item !== value))}
+                        >
+                            <X aria-hidden="true" size={12} />
+                        </button>
+                    </span>
+                ))}
+                <input
+                    id={id}
+                    value={input}
+                    placeholder={values.length === 0 ? placeholder : 'Добавить ещё'}
+                    aria-invalid={invalid || undefined}
+                    onChange={(event) => setInput(event.target.value)}
+                    onBlur={addValue}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ',') {
+                            event.preventDefault()
+                            addValue()
+                        }
+                    }}
+                />
+            </div>
+            <small>Введите значение и нажмите Enter.</small>
+        </label>
+    )
+}
+
 function CaseBuilder({
     state,
     setState,
@@ -959,6 +1228,25 @@ function CaseBuilder({
     onBackToLibrary: () => void
 }) {
     const practiceCase = getActiveCase(state)
+    const validation = useMemo(() => validateCaseDefinition(practiceCase), [practiceCase])
+    const selectedStage = practiceCase.stages.find(
+        (stage) => stage.id === state.activeBuilderStageId,
+    )
+    const [openStageMenuId, setOpenStageMenuId] = useState<string | null>(null)
+    const [draggedStageId, setDraggedStageId] = useState<string | null>(null)
+    const [draggedCriterionId, setDraggedCriterionId] = useState<string | null>(null)
+    const [draggedAnswerIndex, setDraggedAnswerIndex] = useState<number | null>(null)
+
+    const hasIssue = (fieldId: string) =>
+        state.builderValidation?.issues.some((issue) => issue.fieldId === fieldId) ?? false
+
+    const makeReady = () => {
+        const result = validateCaseDefinition(practiceCase)
+        setState((current) => markActiveCaseReady(current))
+        if (!result.valid && result.issues[0]) {
+            window.requestAnimationFrame(() => document.getElementById(result.issues[0].fieldId)?.focus())
+        }
+    }
 
     return (
         <main className="practice-builder">
@@ -966,97 +1254,309 @@ function CaseBuilder({
                 onBackToLibrary={onBackToLibrary}
                 onOpenDashboard={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
             />
-            <section className="practice-builder__content">
-                <button
-                    className="back-button"
-                    type="button"
-                    onClick={() => setState((current) => openPracticeScreen(current, 'dashboard'))}
-                >
-                    <ArrowLeft aria-hidden="true" size={17} />
-                    Отменить
+            <header className="practice-builder__commandbar">
+                <div className="practice-builder__breadcrumbs">
+                    <button type="button" onClick={() => setState((current) => openPracticeScreen(current, 'dashboard'))}>Практика</button>
+                    <span>/</span>
+                    <span>Мои кейсы</span>
+                </div>
+                <input
+                    aria-label="Название редактируемого кейса"
+                    value={practiceCase.title}
+                    placeholder="Без названия"
+                    onChange={(event) =>
+                        setState((current) => updateActiveCaseDetails(current, { title: event.target.value }))
+                    }
+                />
+                <span className="practice-case-status is-draft">Черновик</span>
+                <span className="practice-builder__save" role="status">
+                    <Check aria-hidden="true" size={16} />
+                    Сохранено
+                </span>
+                <button className="ghost-button" type="button" onClick={() => setState((current) => previewActiveCase(current))}>
+                    <Eye aria-hidden="true" size={18} />
+                    Предпросмотр
                 </button>
-                <div className="practice-builder__hero">
-                    <span className="practice-kicker">Копия готового шаблона</span>
-                    <h1>Настройка собственного кейса</h1>
-                    <p>Измените постановку и порядок этапов, не затрагивая исходный кейс.</p>
-                </div>
-                <div className="practice-builder__form">
-                    <label>
-                        <span>Название</span>
-                        <input
-                            value={practiceCase.title}
-                            onChange={(event) =>
-                                setState((current) =>
-                                    updateActiveCaseDetails(current, {
-                                        title: event.target.value,
-                                        summary: getActiveCase(current).summary,
-                                    }),
-                                )
-                            }
-                        />
-                    </label>
-                    <label>
-                        <span>Краткая постановка</span>
-                        <textarea
-                            value={practiceCase.summary}
-                            onChange={(event) =>
-                                setState((current) =>
-                                    updateActiveCaseDetails(current, {
-                                        title: getActiveCase(current).title,
-                                        summary: event.target.value,
-                                    }),
-                                )
-                            }
-                        />
-                    </label>
-                </div>
-                <section className="practice-builder__stages">
-                    <div className="section-heading">
+                <button className="primary-button" type="button" onClick={makeReady}>
+                    <Check aria-hidden="true" size={18} />
+                    Сделать готовым
+                </button>
+            </header>
+
+            <div className="practice-builder__shell">
+                <aside className="practice-builder__outline">
+                    <section>
+                        <span className="practice-kicker">Общие данные</span>
+                        <button
+                            className={`practice-builder__general ${selectedStage ? '' : 'is-active'}`}
+                            type="button"
+                            onClick={() => setState((current) => ({ ...current, activeBuilderStageId: null }))}
+                        >
+                            <FileText aria-hidden="true" size={19} />
+                            <span>Настройки кейса</span>
+                            <CaretDown aria-hidden="true" size={16} />
+                        </button>
+                    </section>
+
+                    <section className="practice-builder__stage-list">
+                        <span className="practice-kicker">Порядок этапов</span>
+                        {practiceCase.stages.map((stage, index) => {
+                            const status = getCaseStageDefinitionStatus(stage)
+                            const isActive = selectedStage?.id === stage.id
+                            return (
+                                <div
+                                    className={`practice-builder__stage-row ${isActive ? 'is-active' : ''}`}
+                                    draggable
+                                    key={stage.id}
+                                    onDragStart={() => setDraggedStageId(stage.id)}
+                                    onDragEnd={() => setDraggedStageId(null)}
+                                    onDragOver={(event) => event.preventDefault()}
+                                    onDrop={() => {
+                                        if (draggedStageId) {
+                                            setState((current) => reorderCaseStage(current, draggedStageId, stage.id))
+                                        }
+                                        setDraggedStageId(null)
+                                    }}
+                                >
+                                    <span className="practice-builder__drag" aria-hidden="true"><DotsSixVertical size={17} /></span>
+                                    <button
+                                        className="practice-builder__stage-select"
+                                        type="button"
+                                        onClick={() => setState((current) => ({ ...current, activeBuilderStageId: stage.id }))}
+                                    >
+                                        <span>{index + 1}</span>
+                                        <strong>{stage.shortTitle || stage.title || 'Новый этап'}</strong>
+                                    </button>
+                                    <BuilderStageStatus status={status} />
+                                    <button
+                                        className="practice-builder__stage-menu-button"
+                                        type="button"
+                                        aria-label={`Действия этапа: ${stage.title || 'Новый этап'}`}
+                                        aria-expanded={openStageMenuId === stage.id}
+                                        onClick={() => setOpenStageMenuId((current) => current === stage.id ? null : stage.id)}
+                                    >
+                                        <DotsThree aria-hidden="true" size={19} weight="bold" />
+                                    </button>
+                                    {openStageMenuId === stage.id ? (
+                                        <div className="practice-builder__stage-menu">
+                                            <button type="button" disabled={index === 0} onClick={() => { setState((current) => moveCaseStage(current, stage.id, 'up')); setOpenStageMenuId(null) }}>
+                                                <ArrowUp aria-hidden="true" size={15} /> Выше
+                                            </button>
+                                            <button type="button" disabled={index === practiceCase.stages.length - 1} onClick={() => { setState((current) => moveCaseStage(current, stage.id, 'down')); setOpenStageMenuId(null) }}>
+                                                <ArrowDown aria-hidden="true" size={15} /> Ниже
+                                            </button>
+                                            <button type="button" onClick={() => { setState((current) => duplicateCaseStage(current, stage.id)); setOpenStageMenuId(null) }}>
+                                                <Copy aria-hidden="true" size={15} /> Дублировать
+                                            </button>
+                                            <button className="is-danger" type="button" onClick={() => { setState((current) => removeCaseStage(current, stage.id)); setOpenStageMenuId(null) }}>
+                                                <Trash aria-hidden="true" size={15} /> Удалить
+                                            </button>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )
+                        })}
+                        <button className="practice-builder__add-stage" type="button" onClick={() => setState((current) => addCaseStage(current))}>
+                            <Plus aria-hidden="true" size={18} />
+                            Новый этап
+                        </button>
+                    </section>
+
+                    <section className="practice-builder__readiness">
+                        <span className="practice-kicker">Готовность кейса</span>
                         <div>
-                            <span className="practice-kicker">Гибридный маршрут</span>
-                            <h2>Порядок этапов</h2>
+                            <strong>{validation.completionPercentage}%</strong>
+                            <progress value={validation.completionPercentage} max={100} aria-label={`Готовность кейса ${validation.completionPercentage}%`} />
                         </div>
-                    </div>
-                    {practiceCase.stages.map((stage, index) => (
-                        <div key={stage.id}>
-                            <span>{index + 1}</span>
-                            <strong>{stage.title}</strong>
-                            <small>{stage.criteria.length} критерия</small>
-                            <button
-                                className="icon-button"
-                                type="button"
-                                aria-label={`Переместить вверх: ${stage.title}`}
-                                disabled={index === 0}
-                                onClick={() =>
-                                    setState((current) => moveCaseStage(current, stage.id, 'up'))
-                                }
+                        <p>
+                            {validation.valid
+                                ? 'Все обязательные поля заполнены.'
+                                : `Осталось заполнить: ${validation.issues.length}.`}
+                        </p>
+                        {state.builderValidation && !state.builderValidation.valid ? (
+                            <ul>
+                                {state.builderValidation.issues.map((issue) => (
+                                    <li key={issue.fieldId}>{issue.message}</li>
+                                ))}
+                            </ul>
+                        ) : null}
+                    </section>
+                </aside>
+
+                <section className="practice-builder__workspace">
+                    {selectedStage ? (
+                        <div className="practice-builder__stage-editor">
+                            <div className="practice-builder__workspace-heading">
+                                <span className="practice-kicker">Этап {practiceCase.stages.findIndex((stage) => stage.id === selectedStage.id) + 1} из {practiceCase.stages.length}</span>
+                                <h1>{selectedStage.title || 'Новый этап'}</h1>
+                            </div>
+                            <label className="practice-builder-field" htmlFor={`stage-${selectedStage.id}-short-title`}>
+                                <span>Короткое название</span>
+                                <input
+                                    id={`stage-${selectedStage.id}-short-title`}
+                                    value={selectedStage.shortTitle}
+                                    aria-invalid={hasIssue(`stage-${selectedStage.id}-short-title`) || undefined}
+                                    onChange={(event) => setState((current) => updateActiveCaseStage(current, selectedStage.id, { shortTitle: event.target.value }))}
+                                />
+                            </label>
+                            <label className="practice-builder-field" htmlFor={`stage-${selectedStage.id}-title`}>
+                                <span>Полное название</span>
+                                <input
+                                    id={`stage-${selectedStage.id}-title`}
+                                    value={selectedStage.title}
+                                    aria-invalid={hasIssue(`stage-${selectedStage.id}-title`) || undefined}
+                                    onChange={(event) => setState((current) => updateActiveCaseStage(current, selectedStage.id, { title: event.target.value }))}
+                                />
+                            </label>
+                            <label className="practice-builder-field" htmlFor={`stage-${selectedStage.id}-prompt`}>
+                                <span>Задание</span>
+                                <textarea
+                                    id={`stage-${selectedStage.id}-prompt`}
+                                    value={selectedStage.prompt}
+                                    aria-invalid={hasIssue(`stage-${selectedStage.id}-prompt`) || undefined}
+                                    onChange={(event) => setState((current) => updateActiveCaseStage(current, selectedStage.id, { prompt: event.target.value }))}
+                                />
+                            </label>
+                            <label className="practice-builder-field" htmlFor={`stage-${selectedStage.id}-expected-result`}>
+                                <span>Ожидаемый результат</span>
+                                <textarea
+                                    id={`stage-${selectedStage.id}-expected-result`}
+                                    value={selectedStage.expectedResult}
+                                    aria-invalid={hasIssue(`stage-${selectedStage.id}-expected-result`) || undefined}
+                                    onChange={(event) => setState((current) => updateActiveCaseStage(current, selectedStage.id, { expectedResult: event.target.value }))}
+                                />
+                            </label>
+
+                            <section
+                                className="practice-builder-repeatable"
+                                id={`stage-${selectedStage.id}-criteria`}
+                                tabIndex={-1}
+                                aria-invalid={hasIssue(`stage-${selectedStage.id}-criteria`) || undefined}
                             >
-                                <ArrowUp aria-hidden="true" size={16} />
-                            </button>
-                            <button
-                                className="icon-button"
-                                type="button"
-                                aria-label={`Переместить вниз: ${stage.title}`}
-                                disabled={index === practiceCase.stages.length - 1}
-                                onClick={() =>
-                                    setState((current) => moveCaseStage(current, stage.id, 'down'))
-                                }
-                            >
-                                <ArrowDown aria-hidden="true" size={16} />
-                            </button>
+                                <div className="practice-builder-repeatable__heading">
+                                    <h2>Критерии самопроверки <span>· {selectedStage.criteria.length}</span></h2>
+                                </div>
+                                {selectedStage.criteria.map((criterion, index) => (
+                                    <article
+                                        draggable
+                                        key={criterion.id}
+                                        onDragStart={() => setDraggedCriterionId(criterion.id)}
+                                        onDragEnd={() => setDraggedCriterionId(null)}
+                                        onDragOver={(event) => event.preventDefault()}
+                                        onDrop={() => {
+                                            if (draggedCriterionId) {
+                                                setState((current) => reorderCaseCriterion(current, selectedStage.id, draggedCriterionId, criterion.id))
+                                            }
+                                            setDraggedCriterionId(null)
+                                        }}
+                                    >
+                                        <span className="practice-builder__drag" aria-hidden="true"><DotsSixVertical size={17} /></span>
+                                        <span className="practice-builder-repeatable__number">{index + 1}</span>
+                                        <div>
+                                            <input
+                                                aria-label={`Название критерия ${index + 1}`}
+                                                value={criterion.title}
+                                                placeholder="Название критерия"
+                                                onChange={(event) => setState((current) => updateCaseCriterion(current, selectedStage.id, criterion.id, { title: event.target.value }))}
+                                            />
+                                            <textarea
+                                                aria-label={`Описание критерия ${index + 1}`}
+                                                value={criterion.description}
+                                                placeholder="Что именно должно быть рассмотрено"
+                                                onChange={(event) => setState((current) => updateCaseCriterion(current, selectedStage.id, criterion.id, { description: event.target.value }))}
+                                            />
+                                        </div>
+                                        <div className="practice-builder-repeatable__actions">
+                                            <button type="button" aria-label={`Переместить критерий ${index + 1} выше`} disabled={index === 0} onClick={() => setState((current) => moveCaseCriterion(current, selectedStage.id, criterion.id, 'up'))}><ArrowUp size={15} /></button>
+                                            <button type="button" aria-label={`Переместить критерий ${index + 1} ниже`} disabled={index === selectedStage.criteria.length - 1} onClick={() => setState((current) => moveCaseCriterion(current, selectedStage.id, criterion.id, 'down'))}><ArrowDown size={15} /></button>
+                                            <button type="button" aria-label={`Дублировать критерий ${index + 1}`} onClick={() => setState((current) => duplicateCaseCriterion(current, selectedStage.id, criterion.id))}><Copy size={16} /></button>
+                                            <button type="button" aria-label={`Удалить критерий ${index + 1}`} onClick={() => setState((current) => removeCaseCriterion(current, selectedStage.id, criterion.id))}><Trash size={16} /></button>
+                                        </div>
+                                    </article>
+                                ))}
+                                <button className="practice-builder-repeatable__add" type="button" onClick={() => setState((current) => addCaseCriterion(current, selectedStage.id))}>
+                                    <Plus aria-hidden="true" size={17} /> Добавить критерий
+                                </button>
+                            </section>
+
+                            <section className="practice-builder-repeatable">
+                                <div className="practice-builder-repeatable__heading">
+                                    <h2>Ответы интервьюера <span>· {selectedStage.interviewerAnswers?.length ?? 0}</span></h2>
+                                    <small>Необязательно. Откроются ученику после его вопросов.</small>
+                                </div>
+                                {(selectedStage.interviewerAnswers ?? []).map((answer, index) => (
+                                    <article
+                                        className="is-answer"
+                                        draggable
+                                        key={`${selectedStage.id}-answer-${index}`}
+                                        onDragStart={() => setDraggedAnswerIndex(index)}
+                                        onDragEnd={() => setDraggedAnswerIndex(null)}
+                                        onDragOver={(event) => event.preventDefault()}
+                                        onDrop={() => {
+                                            if (draggedAnswerIndex !== null) {
+                                                setState((current) => reorderCaseInterviewerAnswer(current, selectedStage.id, draggedAnswerIndex, index))
+                                            }
+                                            setDraggedAnswerIndex(null)
+                                        }}
+                                    >
+                                        <span className="practice-builder__drag" aria-hidden="true"><DotsSixVertical size={17} /></span>
+                                        <span className="practice-builder-repeatable__number">{index + 1}</span>
+                                        <textarea
+                                            aria-label={`Ответ интервьюера ${index + 1}`}
+                                            value={answer}
+                                            placeholder="Подготовленный ответ"
+                                            onChange={(event) => setState((current) => updateCaseInterviewerAnswer(current, selectedStage.id, index, event.target.value))}
+                                        />
+                                        <div className="practice-builder-repeatable__actions">
+                                            <button type="button" aria-label={`Переместить ответ ${index + 1} выше`} disabled={index === 0} onClick={() => setState((current) => moveCaseInterviewerAnswer(current, selectedStage.id, index, 'up'))}><ArrowUp size={15} /></button>
+                                            <button type="button" aria-label={`Переместить ответ ${index + 1} ниже`} disabled={index === (selectedStage.interviewerAnswers?.length ?? 0) - 1} onClick={() => setState((current) => moveCaseInterviewerAnswer(current, selectedStage.id, index, 'down'))}><ArrowDown size={15} /></button>
+                                            <button type="button" aria-label={`Дублировать ответ ${index + 1}`} onClick={() => setState((current) => duplicateCaseInterviewerAnswer(current, selectedStage.id, index))}><Copy size={16} /></button>
+                                            <button type="button" aria-label={`Удалить ответ ${index + 1}`} onClick={() => setState((current) => removeCaseInterviewerAnswer(current, selectedStage.id, index))}><Trash size={16} /></button>
+                                        </div>
+                                    </article>
+                                ))}
+                                <button className="practice-builder-repeatable__add" type="button" onClick={() => setState((current) => addCaseInterviewerAnswer(current, selectedStage.id))}>
+                                    <Plus aria-hidden="true" size={17} /> Добавить ответ
+                                </button>
+                            </section>
                         </div>
-                    ))}
+                    ) : (
+                        <div className="practice-builder__general-editor">
+                            <div className="practice-builder__workspace-heading">
+                                <span className="practice-kicker">Общие данные</span>
+                                <h1>Настройки кейса</h1>
+                                <p>Опишите задачу так, чтобы пользователь мог начать проектирование без внешней инструкции.</p>
+                            </div>
+                            <label className="practice-builder-field" htmlFor="case-title">
+                                <span>Название кейса</span>
+                                <input id="case-title" value={practiceCase.title} aria-invalid={hasIssue('case-title') || undefined} placeholder="Например, сервис бронирования переговорных" onChange={(event) => setState((current) => updateActiveCaseDetails(current, { title: event.target.value }))} />
+                            </label>
+                            <label className="practice-builder-field" htmlFor="case-summary">
+                                <span>Краткая постановка</span>
+                                <textarea id="case-summary" value={practiceCase.summary} aria-invalid={hasIssue('case-summary') || undefined} placeholder="Одно предложение для карточки кейса" onChange={(event) => setState((current) => updateActiveCaseDetails(current, { summary: event.target.value }))} />
+                            </label>
+                            <label className="practice-builder-field" htmlFor="case-description">
+                                <span>Полная постановка</span>
+                                <textarea id="case-description" value={practiceCase.description} aria-invalid={hasIssue('case-description') || undefined} placeholder="Контекст бизнеса, задача и исходные условия" onChange={(event) => setState((current) => updateActiveCaseDetails(current, { description: event.target.value }))} />
+                            </label>
+                            <label className="practice-builder-field is-compact" htmlFor="case-duration">
+                                <span>Длительность, минут</span>
+                                <input id="case-duration" type="number" min={1} value={practiceCase.durationMinutes} aria-invalid={hasIssue('case-duration') || undefined} onChange={(event) => setState((current) => updateActiveCaseDetails(current, { durationMinutes: Number(event.target.value) }))} />
+                            </label>
+                            <BuilderTagField id="case-skills" label="Тренируемые области" values={practiceCase.skills} placeholder="Например, API" invalid={hasIssue('case-skills')} onChange={(skills) => setState((current) => updateActiveCaseDetails(current, { skills }))} />
+                            <BuilderTagField id="case-artifacts" label="Ожидаемые артефакты" values={practiceCase.expectedArtifacts} placeholder="Например, C4 Context" invalid={hasIssue('case-artifacts')} onChange={(expectedArtifacts) => setState((current) => updateActiveCaseDetails(current, { expectedArtifacts }))} />
+                            <div id="case-stages" tabIndex={-1} aria-invalid={hasIssue('case-stages') || undefined} />
+                        </div>
+                    )}
                 </section>
-                <footer className="practice-builder__footer">
-                    <button
-                        className="primary-button"
-                        type="button"
-                        onClick={() => setState((current) => openPracticeScreen(current, 'case'))}
-                    >
-                        Сохранить кейс
-                    </button>
-                </footer>
-            </section>
+            </div>
+
+            {state.builderUndo ? (
+                <div className="practice-builder__undo" role="status">
+                    <span>{state.builderUndo.message}</span>
+                    <button type="button" onClick={() => setState((current) => undoLastBuilderChange(current))}>Отменить</button>
+                </div>
+            ) : null}
         </main>
     )
 }
@@ -1080,8 +1580,12 @@ export default function Practice({
 
     const screen = useMemo(() => {
         switch (state.screen) {
+            case 'case-create':
+                return <CaseCreationChooser state={state} setState={setState} onBackToLibrary={onBackToLibrary} />
             case 'case':
                 return <CaseDetails state={state} setState={setState} onBackToLibrary={onBackToLibrary} />
+            case 'case-preview':
+                return <CaseDetails state={state} setState={setState} onBackToLibrary={onBackToLibrary} preview />
             case 'attempt':
                 return <AttemptWorkspace state={state} setState={setState} onBackToLibrary={onBackToLibrary} />
             case 'rubric':
